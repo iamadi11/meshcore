@@ -1,0 +1,16 @@
+[package]
+name = "meshcore-engine"
+description = "MeshCore replication engine: causal ingest, access control, CRDT materialisation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+meshcore-proto.workspace = true
+thiserror.workspace = true

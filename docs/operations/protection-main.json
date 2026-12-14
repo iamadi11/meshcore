@@ -1,0 +1,26 @@
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": [
+      "rust-lint",
+      "rust-test (ubuntu-24.04)",
+      "rust-test (macos-15)",
+      "rust-test (windows-2025)",
+      "typescript",
+      "protocol-vectors-up-to-date",
+      "interop",
+      "ffi-c",
+      "docs",
+      "cargo-deny",
+      "secrets"
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews": true
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}

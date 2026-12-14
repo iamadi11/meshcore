@@ -1,0 +1,11 @@
+name: Feature request
+description: Propose new functionality
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problem to solve }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposal, description: "Note protocol or security implications." }

@@ -1,0 +1,7 @@
+---
+description: Wire protocol changes require spec, vectors and both implementations
+globs: specifications/**, crates/meshcore-proto/**, sdks/typescript/src/cbor.ts, sdks/typescript/src/proto.ts
+alwaysApply: false
+---
+The protocol spec, not code, is the contract. Follow `.claude/skills/protocol-change/SKILL.md`:
+ADR → spec/CDDL → Rust → regenerate vectors → TypeScript conformance → negative vectors → interop.

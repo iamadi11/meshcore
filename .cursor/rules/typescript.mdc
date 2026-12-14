@@ -1,0 +1,9 @@
+---
+description: TypeScript SDK and demo conventions
+globs: sdks/typescript/**, apps/demo-web/**
+alwaysApply: false
+---
+Strict TS, ES modules, erasable syntax only (runs under `node --experimental-strip-types`: no enums,
+no namespaces, no parameter properties). SDK `src/` must not use Node-only APIs outside `src/node/`.
+The demo app imports only the SDK's public entry point and never adds a backend server.
+Test: `cd sdks/typescript && npm run typecheck && npm test`.

@@ -1,0 +1,8 @@
+---
+description: Security rules for crypto, identity, ACL, parsers and networking
+globs: crates/meshcore-proto/**, crates/meshcore-net/**, crates/meshcore-engine/**, sdks/typescript/src/**
+alwaysApply: false
+---
+Use `.claude/skills/security-audit/SKILL.md` and `docs/security/review-checklist.md`.
+Never invent primitives; domain-separate every signature; bound all peer-supplied sizes;
+never log keys or payload contents; add a negative test for every validation rule.
