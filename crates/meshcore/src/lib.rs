@@ -212,8 +212,21 @@ pub(crate) struct ConnState {
     pub(crate) sent_sync: HashSet<WorkspaceId>,
     /// Workspaces whose backlog is being streamed to this peer (one stream per workspace).
     pub(crate) streaming: HashSet<WorkspaceId>,
-    /// Workspaces with a delayed re-`sync` scheduled (missing deps seen from this peer).
-    pub(crate) resync_scheduled: HashSet<WorkspaceId>,
+    /// Re-`sync` state per workspace (missing deps / transient refusals seen from this peer).
+    pub(crate) resync: HashMap<WorkspaceId, ResyncState>,
+}
+
+/// Backoff state for re-requesting `sync` from one peer for one workspace.
+#[derive(Default)]
+pub(crate) struct ResyncState {
+    pub(crate) scheduled: bool,
+    /// A resync was already sent on this session.
+    pub(crate) fired: bool,
+    /// Ops were applied from this peer since the last resync was scheduled.
+    pub(crate) progressed: bool,
+    pub(crate) delay: std::time::Duration,
+    /// Consecutive resyncs that applied nothing.
+    pub(crate) idle_rounds: u32,
 }
 
 pub(crate) struct BlobWait {

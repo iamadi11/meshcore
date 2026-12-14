@@ -774,6 +774,7 @@ export class MeshNode implements SyncHost {
       }
     }
     await this.#afterApplied(ws, applied, conn, null);
+    if (applied.length > 0) conn.noteProgress(ws);
     if (incomplete) conn.scheduleResync(ws);
   }
 

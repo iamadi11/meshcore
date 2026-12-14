@@ -24,10 +24,12 @@ import { compareKeys, orderKey, State, type CharRef } from './state.ts';
 
 /** Maximum number of ops buffered while waiting for missing deps. */
 export const MAX_PENDING = 10_000;
-/** Maximum buffered ops per author (one misbehaving writer cannot fill the buffer). */
+/** Maximum buffered ops per author. */
 export const MAX_PENDING_PER_AUTHOR = 2_000;
 /** Maximum total encoded bytes of buffered ops. */
 export const MAX_PENDING_BYTES = 64 * 1024 * 1024;
+/** Maximum buffered bytes per author (one writer uses at most 1/8 of the byte budget). */
+export const MAX_PENDING_BYTES_PER_AUTHOR = MAX_PENDING_BYTES / 8;
 /** Buffered ops older than this are evicted under pressure (re-offered by a later sync). */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 
@@ -100,7 +102,8 @@ export class Workspace {
   #maxTs = 0;
   readonly #pending = new Map<string, PendingOp>();
   #pendingBytes = 0;
-  readonly #pendingByAuthor = new Map<string, number>();
+  /** Per author: buffered op count and bytes. */
+  readonly #pendingByAuthor = new Map<string, { n: number; bytes: number }>();
   /** Missing dep → pending ops waiting for it. */
   readonly #waiting = new Map<string, Set<string>>();
   #state = new State();
@@ -163,17 +166,23 @@ export class Workspace {
       const author = toHex(op.op.author);
       if (roleRank(this.role(author)) < roleRank('writer')) throw new IngestError('NotPendable');
       const bytes = encodeSignedOp(op).length;
-      const over = (): boolean =>
-        this.#pending.size >= MAX_PENDING ||
-        this.#pendingBytes + bytes > MAX_PENDING_BYTES ||
-        (this.#pendingByAuthor.get(author) ?? 0) >= MAX_PENDING_PER_AUTHOR;
+      const over = (): boolean => {
+        const a = this.#pendingByAuthor.get(author) ?? { n: 0, bytes: 0 };
+        return (
+          this.#pending.size >= MAX_PENDING ||
+          this.#pendingBytes + bytes > MAX_PENDING_BYTES ||
+          a.n >= MAX_PENDING_PER_AUTHOR ||
+          a.bytes + bytes > MAX_PENDING_BYTES_PER_AUTHOR
+        );
+      };
       if (over()) {
         this.#evictExpired(nowMs);
         if (over()) throw new IngestError('PendingFull');
       }
       this.#pending.set(op.idHex, { op, at: nowMs, bytes });
       this.#pendingBytes += bytes;
-      this.#pendingByAuthor.set(author, (this.#pendingByAuthor.get(author) ?? 0) + 1);
+      const a = this.#pendingByAuthor.get(author) ?? { n: 0, bytes: 0 };
+      this.#pendingByAuthor.set(author, { n: a.n + 1, bytes: a.bytes + bytes });
       for (const d of op.op.deps) {
         const dh = toHex(d);
         if (this.#entries.has(dh)) continue;
@@ -198,9 +207,11 @@ export class Workspace {
     this.#pending.delete(id);
     this.#pendingBytes -= p.bytes;
     const author = toHex(p.op.op.author);
-    const n = (this.#pendingByAuthor.get(author) ?? 1) - 1;
-    if (n <= 0) this.#pendingByAuthor.delete(author);
-    else this.#pendingByAuthor.set(author, n);
+    const a = this.#pendingByAuthor.get(author);
+    if (a) {
+      if (a.n <= 1) this.#pendingByAuthor.delete(author);
+      else this.#pendingByAuthor.set(author, { n: a.n - 1, bytes: a.bytes - p.bytes });
+    }
     for (const d of p.op.op.deps) {
       const dh = toHex(d);
       const w = this.#waiting.get(dh);

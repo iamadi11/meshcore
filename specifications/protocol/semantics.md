@@ -29,8 +29,10 @@ past, so every honest peer reaches the same verdict.
    a local resource, so buffering is a local policy with these requirements:
    - Buffer only ops whose author is a writer (or higher) in the receiver's current state.
      Others are refused with the transient error `NotPendable`.
-   - Bound the buffer per author and in total (count and bytes); when full, refuse with the
-     transient error `PendingFull`. Entries may expire after a TTL under pressure.
+   - Bound the buffer per author (count *and* bytes) and in total (count and bytes); when full,
+     refuse with the transient error `PendingFull`. Entries may expire after a TTL under
+     pressure. (Reference values: 2 000 ops and 8 MiB per author; 10 000 ops and 64 MiB in
+     total; TTL 10 min.)
    - Transient refusals (`NotPendable`, `PendingFull`, `Deferred`) are not verdicts on the op:
      the receiver re-requests `sync` from the sender, and a later sync offers the op again.
    Conformance: replaying an op set in any order and re-offering transiently refused ops until

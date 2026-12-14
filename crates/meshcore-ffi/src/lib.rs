@@ -210,7 +210,9 @@ pub unsafe extern "C" fn mc_node_call(
 /// Wait up to `timeout_ms` (0 = don't wait, negative = treat as 0) for the next event.
 /// Returns an event JSON string (free with `mc_string_free`), or NULL if none arrived.
 /// If the caller fell behind, returns `{"type":"lagged","missed":N}` once, then continues.
-/// After `mc_node_close` has been requested on another thread, returns NULL.
+/// To stop an event thread, poll with a short timeout and check your own stop flag; join that
+/// thread *before* calling `mc_node_close` (closing while a poll is in progress is undefined
+/// behaviour, as for every other call).
 ///
 /// # Safety
 /// `node` must be a live handle from `mc_node_open`.

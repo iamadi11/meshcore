@@ -81,6 +81,21 @@ class ByteQueue {
 
 /** Delay before re-requesting sync after receiving ops with missing dependencies. */
 export const RESYNC_DELAY_MS = 1000;
+/** Backoff cap and give-up threshold for resyncs that make no progress (as in the Rust node). */
+export const RESYNC_MAX_DELAY_MS = 300_000;
+export const RESYNC_MAX_IDLE = 5;
+/** Backlog streaming: pause while more than this many bytes are queued on the pipe. */
+const STREAM_WINDOW_BYTES = 2 * 1024 * 1024;
+/** A remaining backlog of at most this many ops is sent together with the live subscription. */
+const INLINE_TAIL = 1024;
+
+interface ResyncState {
+  scheduled: boolean;
+  fired: boolean;
+  progressed: boolean;
+  delay: number;
+  idle: number;
+}
 
 function unref(t: ReturnType<typeof setTimeout>): void {
   (t as { unref?: () => void }).unref?.();
@@ -271,6 +286,11 @@ export class SecureSession {
     this.#lastSend = Date.now();
   }
 
+  /** Bytes queued on the underlying pipe (0 if the pipe cannot tell). */
+  get bufferedAmount(): number {
+    return this.#pipe.bufferedAmount?.() ?? 0;
+  }
+
   close(reason?: string): void {
     if (this.#closed) return;
     this.#pipe.close(reason);
@@ -370,21 +390,47 @@ export class PeerConnection {
     if (this.send({ t: 'sync', ws: fromHex(ws), vv })) this.#sentSync.add(ws);
   }
 
-  readonly #resyncScheduled = new Set<string>();
+  readonly #resync = new Map<string, ResyncState>();
+  /** Workspaces whose backlog is being streamed to this peer. */
+  readonly #streaming = new Set<string>();
+
+  /** Ops from this peer were applied: resets the resync backoff for `ws`. */
+  noteProgress(ws: string): void {
+    const r = this.#resync.get(ws);
+    if (r) r.progressed = true;
+  }
 
   /**
-   * Ask the peer for `ws` again after RESYNC_DELAY_MS: it sent ops whose dependencies we lack
-   * or that we could not buffer. At most one request per workspace is outstanding.
+   * Ask the peer for `ws` again later: it sent ops whose dependencies we lack or that we could
+   * not buffer. One request per workspace is outstanding; the delay doubles (to 5 min) while
+   * resyncs apply nothing, and after RESYNC_MAX_IDLE such rounds we stop for this session.
    */
   scheduleResync(ws: string): void {
-    if (!this.#sentSync.has(ws) || this.#resyncScheduled.has(ws)) return;
-    this.#resyncScheduled.add(ws);
+    if (!this.#sentSync.has(ws)) return;
+    let r = this.#resync.get(ws);
+    if (!r) {
+      r = { scheduled: false, fired: false, progressed: false, delay: RESYNC_DELAY_MS, idle: 0 };
+      this.#resync.set(ws, r);
+    }
+    if (r.scheduled) return;
+    if (!r.fired || r.progressed) {
+      r.delay = RESYNC_DELAY_MS;
+      r.idle = 0;
+    } else {
+      r.idle += 1;
+      if (r.idle > RESYNC_MAX_IDLE) return;
+      r.delay = Math.min(r.delay * 2, RESYNC_MAX_DELAY_MS);
+    }
+    r.scheduled = true;
+    r.progressed = false;
+    const st = r;
     unref(
       setTimeout(() => {
-        this.#resyncScheduled.delete(ws);
+        st.scheduled = false;
+        st.fired = true;
         const rep = this.#host.replica(ws);
         if (rep) this.send({ t: 'sync', ws: fromHex(ws), vv: rep.versionVector() });
-      }, RESYNC_DELAY_MS),
+      }, st.delay),
     );
   }
 
@@ -494,6 +540,12 @@ export class PeerConnection {
         return this.#onSync(toHex(m.ws), m.vv);
       case 'ops': {
         const ws = toHex(m.ws);
+        // Only accept ops inside a sync session (we asked, or the peer is subscribed): avoids
+        // verifying unsolicited ops and does not reveal which workspaces are held.
+        if (!this.#sentSync.has(ws) && !this.#live.has(ws)) {
+          this.sendError('bad_message', ws, 'ops without a sync session');
+          return;
+        }
         if (!this.#host.replica(ws)) {
           this.sendError('unknown_workspace', ws, 'unknown workspace');
           return;
@@ -547,10 +599,46 @@ export class PeerConnection {
       this.sendError('not_member', ws, 'peer is not a member');
       return;
     }
-    this.sendOps(ws, rep.opsMissingFrom(vv));
-    this.send({ t: 'synced', ws: fromHex(ws) });
-    this.#live.add(ws);
-    this.sendSync(ws);
+    if (this.#streaming.has(ws)) return; // a backlog stream for ws is already running
+    this.#streaming.add(ws);
+    // Pause live forwarding while streaming; the final step re-subscribes together with the
+    // tail so live ops never overtake the backlog they depend on.
+    this.#live.delete(ws);
+    void this.#streamBacklog(ws, vv).finally(() => this.#streaming.delete(ws));
+  }
+
+  /** Stream what the peer lacks with flow control, then subscribe it to live ops. */
+  async #streamBacklog(ws: string, theirs: VersionVector): Promise<void> {
+    const vv = new Map<string, number>();
+    for (const [p, s] of theirs) vv.set(toHex(p), s);
+    for (;;) {
+      const rep = this.#host.replica(ws);
+      if (!rep || this.session.closed) return;
+      if (!this.#remoteIsReader(rep)) {
+        this.sendError('not_member', ws, 'access revoked');
+        return;
+      }
+      const ops = rep.opsMissingFrom([...vv].map(([p, s]) => [fromHex(p), s] as [Uint8Array, number]));
+      if (ops.length <= INLINE_TAIL) {
+        this.sendOps(ws, ops);
+        this.send({ t: 'synced', ws: fromHex(ws) });
+        this.#live.add(ws);
+        this.sendSync(ws);
+        return;
+      }
+      for (const o of ops) {
+        const a = toHex(o.op.author);
+        vv.set(a, Math.max(vv.get(a) ?? 0, o.op.seq));
+      }
+      for (let i = 0; i < ops.length; i += 128) {
+        while (this.session.bufferedAmount > STREAM_WINDOW_BYTES) {
+          if (this.session.closed) return;
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        this.sendOps(ws, ops.slice(i, i + 128));
+        await new Promise((r) => setTimeout(r, 0)); // yield to other sessions and the UI
+      }
+    }
   }
 
   async #onBlobGet(ws: string, hash: string): Promise<void> {

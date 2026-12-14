@@ -37,6 +37,8 @@ char *mc_node_call(const McNode *node, const char *method, const char *args_json
 /* Wait up to timeout_ms for the next event; returns event JSON or NULL on timeout.
  * Emits {"type":"lagged","missed":N} if events were dropped because the caller fell behind. */
 char *mc_node_poll_event(const McNode *node, int timeout_ms);
+/* Event threads: poll with a short timeout and check your own stop flag; join the thread
+ * before mc_node_close (no call may be in progress on the handle when it is closed). */
 
 /* Release a string returned by this library. NULL is ignored. */
 void mc_string_free(char *s);

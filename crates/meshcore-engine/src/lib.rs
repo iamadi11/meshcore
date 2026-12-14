@@ -21,10 +21,13 @@ pub use vv::Vv;
 
 /// Maximum number of ops buffered while waiting for missing deps.
 pub const MAX_PENDING: usize = 10_000;
-/// Maximum buffered ops per author (one misbehaving writer cannot fill the buffer).
+/// Maximum buffered ops per author.
 pub const MAX_PENDING_PER_AUTHOR: usize = 2_000;
 /// Maximum total encoded bytes of buffered ops.
 pub const MAX_PENDING_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum buffered bytes per author. With the per-author count this means one misbehaving
+/// writer can use at most 1/8 of the byte budget and 1/5 of the count budget.
+pub const MAX_PENDING_BYTES_PER_AUTHOR: usize = MAX_PENDING_BYTES / 8;
 /// Buffered ops older than this are evicted when the buffer is under pressure. Evicted ops
 /// are not lost: they are offered again by the next sync with any peer that holds them.
 pub const PENDING_TTL_MS: u64 = 10 * 60 * 1000;
@@ -122,7 +125,8 @@ pub struct Workspace {
     max_ts: u64,
     pending: HashMap<OpId, PendingOp>,
     pending_bytes: usize,
-    pending_by_author: HashMap<PeerId, usize>,
+    /// Per author: (buffered op count, buffered bytes).
+    pending_by_author: HashMap<PeerId, (usize, usize)>,
     state: State,
     state_dirty: bool,
 }
@@ -221,9 +225,11 @@ impl Workspace {
         }
         let bytes = op.encode().len();
         let over = |w: &Self| {
+            let (n, b) = w.pending_by_author.get(&author).copied().unwrap_or((0, 0));
             w.pending.len() >= MAX_PENDING
                 || w.pending_bytes + bytes > MAX_PENDING_BYTES
-                || w.pending_by_author.get(&author).copied().unwrap_or(0) >= MAX_PENDING_PER_AUTHOR
+                || n >= MAX_PENDING_PER_AUTHOR
+                || b + bytes > MAX_PENDING_BYTES_PER_AUTHOR
         };
         if over(self) {
             self.evict_expired(now_ms);
@@ -232,7 +238,9 @@ impl Workspace {
             }
         }
         self.pending_bytes += bytes;
-        *self.pending_by_author.entry(author).or_default() += 1;
+        let e = self.pending_by_author.entry(author).or_default();
+        e.0 += 1;
+        e.1 += bytes;
         self.pending.insert(
             op.id,
             PendingOp {
@@ -247,9 +255,10 @@ impl Workspace {
     fn unbuffer(&mut self, id: &OpId) -> Option<Arc<SignedOp>> {
         let p = self.pending.remove(id)?;
         self.pending_bytes -= p.bytes;
-        if let Some(n) = self.pending_by_author.get_mut(&p.op.op.author) {
-            *n -= 1;
-            if *n == 0 {
+        if let Some(e) = self.pending_by_author.get_mut(&p.op.op.author) {
+            e.0 -= 1;
+            e.1 -= p.bytes;
+            if e.0 == 0 {
                 self.pending_by_author.remove(&p.op.op.author);
             }
         }

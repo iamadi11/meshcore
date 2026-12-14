@@ -12,6 +12,8 @@ export interface PipeHandlers {
 export interface MessagePipe {
   send(data: Uint8Array): void;
   close(reason?: string): void;
+  /** Bytes queued for sending but not yet transmitted (for flow control); 0 if unknown. */
+  bufferedAmount?(): number;
   /** Install handlers; messages received earlier are buffered and delivered now. */
   setHandlers(h: PipeHandlers): void;
 }
@@ -87,6 +89,7 @@ export function memoryPipePair(): [MessagePipe, MessagePipe] {
 interface WebSocketLike {
   binaryType: string;
   readyState: number;
+  bufferedAmount?: number;
   send(data: Uint8Array): void;
   close(code?: number, reason?: string): void;
   addEventListener(type: string, listener: (ev: { data?: unknown; reason?: string }) => void): void;
@@ -110,6 +113,9 @@ class WebSocketPipe extends PipeBase implements MessagePipe {
   send(data: Uint8Array): void {
     if (this.closed) throw new Error('pipe closed');
     this.#ws.send(data);
+  }
+  bufferedAmount(): number {
+    return this.#ws.bufferedAmount ?? 0;
   }
   close(reason?: string): void {
     if (!this.closed) {

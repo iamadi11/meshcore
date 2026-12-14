@@ -340,6 +340,52 @@ fn security_pending_buffer_cannot_be_flooded() {
 }
 
 #[test]
+fn security_one_writer_cannot_starve_pending_bytes() {
+    let mut a = genesis_peer(1);
+    let ws = a.ws.id();
+    let w = Identity::from_secret(&[9; 32]);
+    a.member(w.peer_id(), Role::Writer).unwrap();
+    let mut b = Peer::new(2, ws);
+    b.recv_all(&a);
+    // Near-maximum-size orphans from one writer hit its byte quota (1/8 of the budget) ...
+    let big = |seq: u64| {
+        let mut dep = [0xEE; 32];
+        dep[..8].copy_from_slice(&seq.to_be_bytes());
+        let op = Op {
+            ws,
+            author: w.peer_id(),
+            seq,
+            deps: vec![OpId(dep)],
+            ts: (NOW + 5) * 1024,
+            body: Body::RecPut {
+                coll: "x".into(),
+                id: "y".into(),
+                fields: vec![("k".into(), Value::Bytes(vec![7; 200_000]))],
+            },
+        };
+        SignedOp::sign(&w, op).unwrap()
+    };
+    let mut refused = 0;
+    for seq in 2..200 {
+        if b.ws.ingest(big(seq), NOW) == Err(IngestError::PendingFull) {
+            refused += 1;
+        }
+    }
+    assert!(
+        refused > 100,
+        "byte quota must cap a single writer (refused {refused})"
+    );
+    assert!(b.ws.pending_len() * 200_000 <= meshcore_engine::MAX_PENDING_BYTES_PER_AUTHOR);
+    // ... and the owner's honest out-of-order op is still buffered.
+    let p1 = a.put("t", "1", "v", Value::Int(1)).unwrap();
+    let p2 = a.put("t", "1", "v", Value::Int(2)).unwrap();
+    assert_eq!(b.ws.ingest((*p2).clone(), NOW + 10), Ok(Ingested::Pending));
+    assert!(
+        matches!(b.ws.ingest((*p1).clone(), NOW + 10), Ok(Ingested::Applied(v)) if v.len() == 2)
+    );
+}
+
+#[test]
 fn remove_wins_delete() {
     let mut o = genesis_peer(1);
     let mut w = Peer::new(2, o.ws.id());

@@ -122,9 +122,21 @@ test('unsupported version is refused', async () => {
 
 test('forged, malformed and unknown-key ops are rejected; replays are idempotent', async () => {
   const { node, raw, ws, events } = await setupRaw();
+  const genesis = node.replicaOf(ws)!.ops()[0]!;
+  // Unsolicited ops (no sync session) are refused before verification, identically for a held
+  // and an unknown workspace (no oracle for which workspaces exist).
   raw.msg({ t: 'hello', versions: [1], agent: 'raw' });
   await waitFor(() => raw.received.some((m) => m.t === 'hello'));
-  const genesis = node.replicaOf(ws)!.ops()[0]!;
+  raw.msg({ t: 'ops', ws: fromHex(ws), ops: [encodeSignedOp(genesis)] });
+  raw.msg({ t: 'ops', ws: new Uint8Array(32).fill(1), ops: [encodeSignedOp(genesis)] });
+  await waitFor(() => raw.errors().length === 2, 2000, 'bad_message errors');
+  assert.deepEqual(raw.errors(), ['bad_message', 'bad_message']);
+  raw.received.length = 0;
+  // Make the raw peer a reader: the node then opens a sync session with it.
+  await node.call('set_role', { ws, peer: toHex(raw.id.peerId), role: 'reader' });
+  await waitFor(() => raw.received.some((m) => m.t === 'sync'), 2000, 'sync from node');
+  const size0 = node.replicaOf(ws)!.size;
+  events.length = 0;
   // A valid op for our workspace authored by the raw peer (not a member → Unauthorized).
   const ops = JSON.parse(readFileSync(join(VECTORS, 'ops.json'), 'utf8'));
   const invalid = (ops.invalid as Any[]).map((c) => fromHex(c.signed_op));
@@ -135,18 +147,15 @@ test('forged, malformed and unknown-key ops are rejected; replays are idempotent
   await waitFor(() => raw.errors().length === invalid.length + 1, 2000, 'invalid_op errors');
   assert.ok(raw.errors().every((c) => c === 'invalid_op'));
   assert.equal(events.filter((e) => e.type === 'rejected').length, invalid.length + 1);
-  assert.equal(node.replicaOf(ws)!.size, 1);
+  assert.equal(node.replicaOf(ws)!.size, size0);
   // Replay: the genuine genesis op again (several times) changes nothing.
   const genuine = encodeSignedOp(genesis);
   raw.msg({ t: 'ops', ws: fromHex(ws), ops: [genuine, genuine, genuine] });
   raw.msg({ t: 'ping', n: 5 });
   await waitFor(() => raw.received.some((m) => m.t === 'pong'));
-  assert.equal(node.replicaOf(ws)!.size, 1);
+  assert.equal(node.replicaOf(ws)!.size, size0);
   assert.equal(raw.errors().length, invalid.length + 1, 'duplicates are not errors');
   assert.equal(events.filter((e) => e.type === 'op').length, 0);
-  // Ops for an unknown workspace.
-  raw.msg({ t: 'ops', ws: new Uint8Array(32).fill(1), ops: [genuine] });
-  await waitFor(() => raw.errors().includes('unknown_workspace'));
   node.close();
 });
 

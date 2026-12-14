@@ -25,8 +25,13 @@ const MAX_HANDSHAKES: usize = 64;
 const STREAM_WINDOW: usize = 64;
 /// A remaining backlog at most this many ops is sent atomically with the live subscription.
 const INLINE_TAIL: usize = 1024;
-/// Delay before re-requesting sync after receiving ops with missing dependencies.
+/// Delay before re-requesting sync after receiving ops with missing dependencies; doubles
+/// (up to `RESYNC_MAX_DELAY`) while resyncs make no progress, and stops after
+/// `RESYNC_MAX_IDLE` such rounds for the session (e.g. dependents of an equivocation fork the
+/// peer can never supply, or ops deferred by clock skew). Progress resets the backoff.
 const RESYNC_DELAY: Duration = Duration::from_secs(1);
+const RESYNC_MAX_DELAY: Duration = Duration::from_secs(300);
+const RESYNC_MAX_IDLE: u32 = 5;
 /// LAN discovery: minimum interval between dials to the same peer, and global dial budget.
 const LAN_REDIAL: Duration = Duration::from_secs(30);
 const LAN_DIALS_PER_MINUTE: usize = 16;
@@ -295,7 +300,7 @@ async fn run_conn(node: Node, c: Conn) {
                 subs: HashSet::new(),
                 sent_sync: HashSet::new(),
                 streaming: HashSet::new(),
-                resync_scheduled: HashSet::new(),
+                resync: HashMap::new(),
             },
         );
         on_connected(&mut st, id);
@@ -518,8 +523,20 @@ async fn stream_backlog(
             }
             ops
         };
-        let encoded: Vec<Vec<u8>> = ops.iter().map(|o| o.encode()).collect();
-        for chunk in batches(&encoded) {
+        // Encode lazily, one batch at a time: memory per stream is the op handles (shared with
+        // the engine) plus at most one batch, independent of backlog size.
+        let mut i = 0;
+        while i < ops.len() {
+            let (mut chunk, mut size) = (Vec::new(), 0);
+            while i < ops.len() && chunk.len() < MAX_OPS_PER_BATCH {
+                let e = ops[i].encode();
+                if !chunk.is_empty() && size + e.len() > BATCH_BYTES {
+                    break;
+                }
+                size += e.len();
+                chunk.push(e);
+                i += 1;
+            }
             while tx.max_capacity() - tx.capacity() > STREAM_WINDOW {
                 if tx.is_closed() {
                     return;
@@ -533,18 +550,35 @@ async fn stream_backlog(
     }
 }
 
-/// Ask `id` for `ws` again shortly (it sent ops whose dependencies we lack, or that we could
-/// not buffer). At most one request per session and workspace is outstanding.
+/// Ask `id` for `ws` again later (it sent ops whose dependencies we lack, or that we could not
+/// buffer). At most one request per session and workspace is outstanding; see `RESYNC_*`.
 fn schedule_resync(node: &Node, st: &mut St, id: u64, ws: WorkspaceId) {
     let Some(c) = st.conns.get_mut(&id) else {
         return;
     };
-    if !c.sent_sync.contains(&ws) || !c.resync_scheduled.insert(ws) {
+    if !c.sent_sync.contains(&ws) {
         return;
     }
+    let r = c.resync.entry(ws).or_default();
+    if r.scheduled {
+        return;
+    }
+    if !r.fired || r.progressed {
+        r.delay = RESYNC_DELAY;
+        r.idle_rounds = 0;
+    } else {
+        r.idle_rounds += 1;
+        if r.idle_rounds > RESYNC_MAX_IDLE {
+            return; // give up on this session; a new session or new progress starts over
+        }
+        r.delay = (r.delay * 2).min(RESYNC_MAX_DELAY);
+    }
+    r.scheduled = true;
+    r.progressed = false;
+    let delay = r.delay;
     let node = node.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(RESYNC_DELAY).await;
+        tokio::time::sleep(delay).await;
         let mut st = node.st();
         let vv = st
             .wss
@@ -552,7 +586,10 @@ fn schedule_resync(node: &Node, st: &mut St, id: u64, ws: WorkspaceId) {
             .map(Workspace::version_vector)
             .unwrap_or_default();
         if let Some(c) = st.conns.get_mut(&id) {
-            c.resync_scheduled.remove(&ws);
+            if let Some(r) = c.resync.get_mut(&ws) {
+                r.scheduled = false;
+                r.fired = true;
+            }
             let _ = send(c, Message::Sync { ws, vv });
         }
     });
@@ -584,6 +621,10 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
                 if !c.streaming.insert(ws) {
                     return true; // a backlog stream for this workspace is already running
                 }
+                // Pause live forwarding while the backlog streams (a resync of a subscribed
+                // peer): the stream's final step re-subscribes atomically, so live ops never
+                // overtake the backlog they depend on.
+                c.subs.remove(&ws);
                 let tx = c.tx.clone();
                 drop(st);
                 tokio::spawn(stream_backlog(node.clone(), id, ws, vv, tx));
@@ -634,6 +675,11 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
                             Err(e) => rejected = Some(e.to_string()),
                         },
                     }
+                }
+            }
+            if !applied.is_empty() {
+                if let Some(r) = st.conns.get_mut(&id).and_then(|c| c.resync.get_mut(&ws)) {
+                    r.progressed = true;
                 }
             }
             if incomplete {

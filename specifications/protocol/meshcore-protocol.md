@@ -144,7 +144,12 @@ Error codes: `unsupported_version`, `not_member`, `unknown_workspace`, `bad_mess
    and MAY lower the sender's reputation; the connection MAY be closed after repeated failures.
    Ops refused for a transient reason (missing dependencies not buffered, buffer full, deferred:
    semantics §2 rule 3) are not invalid: the receiver sends `sync{ws, vv}` again to that peer
-   after a short delay (RECOMMENDED 1 s) so they are offered again.
+   after a short delay (RECOMMENDED 1 s) so they are offered again. While such resyncs apply
+   nothing, the delay MUST back off (RECOMMENDED doubling to 5 min) and the receiver SHOULD stop
+   after a few rounds for that session (RECOMMENDED 5): ops that depend on an equivocating
+   fork, or that stay deferred by clock skew, can otherwise cause endless re-transfer.
+   A side receiving `ops` for ws on a session where it neither sent `sync` for ws nor
+   subscribed the sender to ws replies `error bad_message` without verifying them.
 5. Keepalive: `ping` every 20 s of silence; close after 60 s without any record.
 6. Reconnection is a fresh session; idempotent ingest makes resumption via `sync` safe.
 
