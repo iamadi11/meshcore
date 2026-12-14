@@ -24,7 +24,7 @@ make doctor && make bootstrap
 make verify          # fmt, clippy, tests
 ```
 
-See [docs/development/quickstart.md](docs/development/quickstart.md) for running two peers.
+Architecture: [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## License
 
