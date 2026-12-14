@@ -4,7 +4,7 @@ SHELL := /usr/bin/env bash
 TS_SDK := sdks/typescript
 DEMO := apps/demo-web
 
-.PHONY: help doctor bootstrap build test test-rust test-ts test-interop lint fmt fmt-check verify security docs context resume status benchmark release-check fuzz clean
+.PHONY: help doctor bootstrap build test test-rust test-ts test-kotlin test-interop lint fmt fmt-check verify security docs context resume status benchmark release-check fuzz clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -29,6 +29,10 @@ test-rust: ## Rust unit + integration tests
 
 test-ts: ## TypeScript SDK tests (typecheck + unit + conformance vectors)
 	@if [ -f $(TS_SDK)/package.json ]; then (cd $(TS_SDK) && npm run typecheck && npm test); else echo "TS SDK absent"; exit 1; fi
+
+test-kotlin: ## Kotlin/JVM binding over the C ABI (needs JDK 21 + Gradle)
+	cargo build --locked -p meshcore-ffi
+	cd bindings/kotlin && gradle --no-daemon test
 
 test-interop: ## Cross-language interoperability (Rust native peer <-> TS peer)
 	@scripts/interop.sh

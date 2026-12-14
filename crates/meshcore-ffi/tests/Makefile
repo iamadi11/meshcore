@@ -1,6 +1,8 @@
 # Build the Rust static library and run the C ABI test. Usage: make -C crates/meshcore-ffi/tests
 ROOT    := $(abspath ../../..)
-TARGET  ?= $(ROOT)/target/debug
+# Follow cargo: honour CARGO_TARGET_DIR so a stale library is never linked.
+CARGO_TARGET_DIR ?= $(ROOT)/target
+TARGET  ?= $(CARGO_TARGET_DIR)/debug
 CC      ?= cc
 UNAME   := $(shell uname -s)
 ifeq ($(UNAME),Darwin)
