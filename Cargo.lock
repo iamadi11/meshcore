@@ -688,6 +688,8 @@ name = "meshcore-cli"
 version = "0.1.0"
 dependencies = [
  "meshcore",
+ "meshcore-engine",
+ "meshcore-store",
  "serde_json",
  "tokio",
  "tracing",

@@ -19,6 +19,29 @@ const PING_EVERY: Duration = Duration::from_secs(20);
 const IDLE_CLOSE: Duration = Duration::from_secs(60);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
+/// Target size of one `ops` record. Small records let sync make progress on links that drop
+/// connections frequently (a record is only usable once fully received).
+const BATCH_BYTES: usize = 32 * 1024;
+
+/// Split encoded ops into batches of at most 256 ops and ~32 KiB (at least one op each).
+pub(crate) fn batches(encoded: &[Vec<u8>]) -> Vec<Vec<Vec<u8>>> {
+    let mut out: Vec<Vec<Vec<u8>>> = vec![];
+    let mut cur: Vec<Vec<u8>> = vec![];
+    let mut size = 0;
+    for e in encoded {
+        if !cur.is_empty() && (cur.len() >= MAX_OPS_PER_BATCH || size + e.len() > BATCH_BYTES) {
+            out.push(std::mem::take(&mut cur));
+            size = 0;
+        }
+        size += e.len();
+        cur.push(e.clone());
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 fn send(c: &ConnState, m: Message) -> bool {
     // A full queue means a slow or stuck peer: drop the message and let the session close.
     c.tx.try_send(m).is_ok()
@@ -388,12 +411,12 @@ pub(crate) fn persist_and_forward(
             .filter(|a| authorised || matches!(a.op.body, meshcore_proto::Body::Member { peer, .. } if peer == c.remote))
             .map(|a| a.encode())
             .collect();
-        for chunk in encoded.chunks(MAX_OPS_PER_BATCH) {
+        for chunk in batches(&encoded) {
             if !send(
                 c,
                 Message::Ops {
                     ws: *ws,
-                    ops: chunk.to_vec(),
+                    ops: chunk,
                 },
             ) {
                 overflow.push(*cid);
@@ -437,14 +460,8 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
                 let Some(c) = st.conns.get_mut(&id) else {
                     return false;
                 };
-                for chunk in missing.chunks(MAX_OPS_PER_BATCH) {
-                    if !send(
-                        c,
-                        Message::Ops {
-                            ws,
-                            ops: chunk.to_vec(),
-                        },
-                    ) {
+                for chunk in batches(&missing) {
+                    if !send(c, Message::Ops { ws, ops: chunk }) {
                         return false;
                     }
                 }
@@ -700,4 +717,29 @@ pub(crate) fn request_blob(
         }
     }
     Ok(rx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batches_respect_count_and_size_limits() {
+        let small: Vec<Vec<u8>> = (0..600).map(|_| vec![0u8; 10]).collect();
+        let b = batches(&small);
+        assert!(b.iter().all(|x| x.len() <= MAX_OPS_PER_BATCH));
+        assert_eq!(b.iter().map(Vec::len).sum::<usize>(), 600);
+
+        let big: Vec<Vec<u8>> = (0..10).map(|_| vec![0u8; 20_000]).collect();
+        let b = batches(&big);
+        assert!(b
+            .iter()
+            .all(|x| x.len() == 1 || x.iter().map(Vec::len).sum::<usize>() <= BATCH_BYTES));
+        assert_eq!(b.iter().map(Vec::len).sum::<usize>(), 10);
+
+        // An op larger than the size target still travels (alone).
+        let huge = vec![vec![0u8; 100_000]];
+        assert_eq!(batches(&huge).len(), 1);
+        assert!(batches(&[]).is_empty());
+    }
 }

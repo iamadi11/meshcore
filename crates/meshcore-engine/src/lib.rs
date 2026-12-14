@@ -451,6 +451,11 @@ impl Workspace {
         self.state_dirty = false;
     }
 
+    /// Force a full rebuild of the materialised state on next access (benchmarks, diagnostics).
+    pub fn invalidate_state(&mut self) {
+        self.state_dirty = true;
+    }
+
     /// Materialised state (rebuilt lazily after membership changes).
     pub fn state(&mut self) -> &State {
         self.ensure_state();
