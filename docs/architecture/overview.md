@@ -11,11 +11,12 @@ support · embeddable · open source. Optional connectivity helpers must never b
  Application (demo-web, your app)
       │ public API (Rust Node / C ABI / TypeScript SDK)
  ┌────▼──────────────────────────────────────────────────────────┐
- │ meshcore (Node): lifecycle, workspaces, local edits, events   │
+ │ meshcore (Node): lifecycle, workspaces, local edits, events,  │
+ │ sync state machine (conn.rs), reconnect, LAN dial policy      │
  ├──────────────┬──────────────────────┬─────────────────────────┤
  │ engine       │ store                │ net                     │
  │ ingest rules │ SQLite op log        │ Noise XX over TCP / WS  │
- │ ACL, CRDTs   │ blobs, peers, kv     │ sync sessions, LAN beacons│
+ │ ACL, CRDTs   │ blobs, peers, kv     │ framing, LAN beacons    │
  ├──────────────┴──────────────────────┴─────────────────────────┤
  │ proto: MDCBOR codec, op/message types, signatures, limits     │
  └───────────────────────────────────────────────────────────────┘
@@ -23,7 +24,9 @@ support · embeddable · open source. Optional connectivity helpers must never b
 
 - **proto** and **engine** are pure (no I/O, no async) → portable to wasm/mobile and easy to test.
 - **store** persists signed op bytes in topological order; state is derived, never authoritative.
-- **net** moves records; it never interprets workspace data beyond sync selection.
+- **net** establishes sessions and moves typed messages; it never interprets workspace data. The
+  sync protocol (what to send to whom, backlog streaming, resync, live forwarding, access checks
+  on serve) lives in `crates/meshcore/src/conn.rs`, next to the state it needs.
 - The **TypeScript SDK** is an independent implementation of proto+engine plus a browser
   WebSocket client transport and IndexedDB store, validated by shared test vectors.
 
@@ -33,7 +36,9 @@ support · embeddable · open source. Optional connectivity helpers must never b
 
 ## Data flow (sync)
 connect → Noise XX + identity proofs → `hello` → `sync{ws, vv}` both ways (only to members) →
-missing ops in topological order → `synced` → live forwarding (flooding with OpId dedup).
+missing ops in topological order, streamed with flow control → `synced` → live forwarding
+(flooding with OpId dedup) to peers that are currently at least `reader`. Ops that cannot be
+applied yet are buffered (bounded, writers only) or re-requested later with backoff.
 
 See [networking.md](networking.md), [limitations.md](limitations.md),
 [failure-modes.md](failure-modes.md), [compatibility.md](compatibility.md),
