@@ -13,3 +13,4 @@
 | [0009](../decisions/0009-typescript-impl.md) | Independent TypeScript implementation as second implementation | Accepted |
 | [0010](../decisions/0010-c-abi.md) | C ABI as JSON call interface | Accepted |
 | [0011](../decisions/0011-no-relays-v1.md) | No relays or NAT traversal in v1 | Accepted |
+| [0012](../decisions/0012-pending-admission.md) | Pending-op admission, transient refusals and resync | Accepted |
