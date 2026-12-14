@@ -13,5 +13,5 @@
 | T-6.4 Kotlin/JVM binding | feature/c-abi | eba2a0f | orchestrator | Kotlin 3/3 | job defined | final review: ok | dev (9456485) |
 | Review fixes round 2 | feature/c-abi | 326e1c5 | orchestrator | 54 Rust, 47 TS, interop | — | final: APPROVE | dev (9456485) |
 | Phase 8 docs/tooling + Low fixes | feature/c-abi | 2d0d0b7, 68bfaa2, 43c9ea4 (+a7e2d2f, 8c68670 trivial) | orchestrator | make verify, security, docs | — | delta review: APPROVE (326e1c5..43c9ea4) | dev (9456485) |
-| T-7.1 demo web app | feature/demo-web | bedd024..c76f924 | general-purpose (frontend) | unit + Playwright e2e | demo-web passes on PR #1 | — | PR #1 open → dev |
+| T-7.1 demo web app | feature/demo-web | bedd024..c76f924 | general-purpose (frontend) | unit + Playwright e2e | demo-web passes on PR #1 | — | dev (a7674ed, PR #1) |
 | First GitHub CI on dev | dev | 9456485 | — | — | ci: 13 pass, 2 fail (macos-15 LAN test B-2; demo-web absent until PR #1), interop skipped; security: pass | — | — |
