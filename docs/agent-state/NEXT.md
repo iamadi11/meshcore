@@ -1,6 +1,6 @@
 # Next task
 
-**Task:** Phase 4 — write protocol specification, CDDL, threat model and core ADRs
-**Acceptance:** `specifications/protocol/meshcore-protocol.md`, `semantics.md`, `meshcore.cddl`,
-`docs/security/threat-model.md`, ADRs 0001–0008 exist and are indexed; `scripts/check-docs.sh` passes.
-**Verify:** `scripts/check-docs.sh`
+**Task:** Make `ci` green on `dev` — diagnose and fix the macOS LAN multicast failure (B-2)
+**Acceptance:** `rust-test (macos-15)` passes `crates/meshcore/tests/lan.rs` on GitHub without
+skipping or weakening the test; `interop` runs and passes; `demo-web` passes.
+**Verify:** GitHub Actions `ci` run on `dev` is fully green; `make verify` locally.
