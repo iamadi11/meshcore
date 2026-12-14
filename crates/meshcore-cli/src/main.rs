@@ -1,1 +1,3 @@
-fn main() { println!("meshcore: not yet implemented"); }
+fn main() {
+    println!("meshcore: not yet implemented");
+}
