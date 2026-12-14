@@ -1,0 +1,1079 @@
+{
+  "description": "Signed ops (protocol §3). valid: decode(signed_op) succeeds, op_id = H(domain||op_bytes), re-encode is identical. invalid: decode must fail.",
+  "invalid": [
+    {
+      "name": "bad_signature",
+      "signed_op": "a2626f70590109a76176016274731b00066bc8cac80c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710464626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a464626c6f62a26468617368582007070707070707070707070707070707070707070707070707070707070707076473697a650a647461677381627031657469746c656a5772697465207370656366706f696e74730364646570738158207b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d1066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840a8ef488cc61d25693d57dd9c2a15ebbb6286679f7e9935a248f8db110667128df4320b894983e1aedad24d50960f50acd68da7314fe8d037e7275c9a57b63e0f"
+    },
+    {
+      "name": "unknown_op_key",
+      "signed_op": "a2626f70590110a86176016274731b00066bc8cac80c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710464626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a464626c6f62a26468617368582007070707070707070707070707070707070707070707070707070707070707076473697a650a647461677381627031657469746c656a5772697465207370656366706f696e74730364646570738158207b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d10656578747261f666617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840a400f99f9aef5458570d0e7721907f4e9e2277fa550e4f8c03bdda61a64daeb15765a6e190784f09f01bd24dadc152ebf387068eb71296d3384d41519c5b0200"
+    },
+    {
+      "name": "unsorted_deps",
+      "signed_op": "a2626f7058eaa76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710564626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a364646f6e65f4646e6f7465f666706f696e7473056464657073825820fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd5820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584049f1136371fcd1dea41eaa27f8113e15c0809ff1eed2a0927f0d39b1ff1a58118b58c512471a0994ab632b3490cb9f2579e3d3b69fc7c5881af29c511fca640b"
+    },
+    {
+      "name": "reserved_field_name",
+      "signed_op": "a2626f7058b3a76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710564626f6479a46174677265632e707574626964617864636f6c6c6163666669656c6473a1625f78016464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584021539790c9f886d18977fa78f9bf20a29c3cddef6379f8e1402fbf416c937785a6bbf9876637050ee85d64fb30423883eb5cc82590c4e064b242f2fa9769190c"
+    },
+    {
+      "name": "zero_seq",
+      "signed_op": "a2626f7058c8a76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710064626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a364646f6e65f4646e6f7465f666706f696e7473056464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c6373696758409812d560e4360ac6f8714be58ad7426cdf00ca59cc80040b55c01938453e4217e1842b68c31e0a91ace8634e5805d994ef18a3358026d58bff23fd26053b4905"
+    },
+    {
+      "name": "genesis_ws_mismatch",
+      "signed_op": "a2626f70589da76176016274731b00066bc8cac8000062777358200000000000000000000000000000000000000000000000000000000000000000637365710164626f6479a361746767656e65736973646e616d6567766563746f7273656e6f6e6365500101010101010101010101010101010164646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584009a0f30cc2117414101640929698fa0faf23dab5c87a9375320946e389dfb9a9ff2af8474b7ebceb80165c10821107e726e74fd54fb5a3f39e729aa3320be809"
+    },
+    {
+      "name": "non_genesis_without_deps",
+      "signed_op": "a2626f7058a6a76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710564626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a364646f6e65f4646e6f7465f666706f696e74730564646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584022d76b3f9c3d2e8fd9a490454b705c0c11de9aaeb26c42d03757d4d3895056c17cec6410e1a4007109eb82f1295f7c782c92be0f4cdd54fb042f7cc9e52c2406"
+    },
+    {
+      "name": "member_role_owner",
+      "signed_op": "a2626f7058cca76176016274731b00066bc8cac804006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710264626f6479a36174666d656d62657264706565725820020202020202020202020202020202020202020202020202020202020202020264726f6c65656f776e65726464657073815820fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840b6369890ac20ae727649dfdf0baa044b1dee145311fc4b63a79c802e86849f9d26c34bba8cf84744c311449f5b9117984557bf1012fbbce06ffe94d9049e7f0a"
+    }
+  ],
+  "valid": [
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "genesis",
+      "op_bytes": "a76176016274731b00066bc8cac800006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a361746767656e65736973646e616d6567766563746f7273656e6f6e6365500101010101010101010101010101010164646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000000000
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "genesis"
+                  }
+                ],
+                [
+                  "name",
+                  {
+                    "text": "vectors"
+                  }
+                ],
+                [
+                  "nonce",
+                  {
+                    "bytes": "01010101010101010101010101010101"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": []
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 1,
+      "signed_op": "a2626f70589da76176016274731b00066bc8cac800006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a361746767656e65736973646e616d6567766563746f7273656e6f6e6365500101010101010101010101010101010164646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840f77f260440fe7c037e7a1f78aefa54c7b29599149d7bd2588c7e6ef614b33ef64f3c9a475d059799c6377de2dc5291efee1ed5fc9152ed58fbb1b36e4e0ee507",
+      "ts": 1807360000000000
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "member",
+      "op_bytes": "a76176016274731b00066bc8cac804006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710264626f6479a36174666d656d626572647065657258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b39464726f6c65667772697465726464657073815820fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "027b9726e69629e59670d65eef288457de2d67aec8ac07857e75b0fc830164a0",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000001024
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 2
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "member"
+                  }
+                ],
+                [
+                  "peer",
+                  {
+                    "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+                  }
+                ],
+                [
+                  "role",
+                  {
+                    "text": "writer"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 2,
+      "signed_op": "a2626f7058cda76176016274731b00066bc8cac804006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710264626f6479a36174666d656d626572647065657258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b39464726f6c65667772697465726464657073815820fb0c8bd85135225975506055cf5d877aa798ad1dcc0b3971ba6b066d6d097ecd66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840e361cd987ffa1a212718e24a1916f4cb0c1366201cf5ba4b141674dc997063f27e30b59d2ac0408ff59f9d8069a5f34de8a7edfeffc43ff787a3fa49c19a9d0c",
+      "ts": 1807360000001024
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "member",
+      "op_bytes": "a76176016274731b00066bc8cac808006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710364626f6479a36174666d656d62657264706565725820ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d164726f6c65667265616465726464657073815820027b9726e69629e59670d65eef288457de2d67aec8ac07857e75b0fc830164a066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "7b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d10",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000002048
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 3
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "member"
+                  }
+                ],
+                [
+                  "peer",
+                  {
+                    "bytes": "ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1"
+                  }
+                ],
+                [
+                  "role",
+                  {
+                    "text": "reader"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "027b9726e69629e59670d65eef288457de2d67aec8ac07857e75b0fc830164a0"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 3,
+      "signed_op": "a2626f7058cda76176016274731b00066bc8cac808006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710364626f6479a36174666d656d62657264706565725820ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d164726f6c65667265616465726464657073815820027b9726e69629e59670d65eef288457de2d67aec8ac07857e75b0fc830164a066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840449ab390756104d74fc00361dd16a35739ff5de51c0ed92af424e75baf7ae5b2e4bff99594d7108a4812829d2132ae2f35fcdba6bac86d0b3fe0ec3d3c9f6804",
+      "ts": 1807360000002048
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "rec.put",
+      "op_bytes": "a76176016274731b00066bc8cac80c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710464626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a464626c6f62a26468617368582007070707070707070707070707070707070707070707070707070707070707076473697a650a647461677381627031657469746c656a5772697465207370656366706f696e74730364646570738158207b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d1066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c18",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000003072
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 4
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "rec.put"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "t1"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "tasks"
+                  }
+                ],
+                [
+                  "fields",
+                  {
+                    "map": [
+                      [
+                        "blob",
+                        {
+                          "map": [
+                            [
+                              "hash",
+                              {
+                                "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                              }
+                            ],
+                            [
+                              "size",
+                              {
+                                "int": 10
+                              }
+                            ]
+                          ]
+                        }
+                      ],
+                      [
+                        "tags",
+                        {
+                          "array": [
+                            {
+                              "text": "p1"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "title",
+                        {
+                          "text": "Write spec"
+                        }
+                      ],
+                      [
+                        "points",
+                        {
+                          "int": 3
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "7b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d10"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 4,
+      "signed_op": "a2626f70590109a76176016274731b00066bc8cac80c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710464626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a464626c6f62a26468617368582007070707070707070707070707070707070707070707070707070707070707076473697a650a647461677381627031657469746c656a5772697465207370656366706f696e74730364646570738158207b1b02c20455ec0924c461867d7fd061f9ea76ca0e543b903218b6c0d7e70d1066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840a9ef488cc61d25693d57dd9c2a15ebbb6286679f7e9935a248f8db110667128df4320b894983e1aedad24d50960f50acd68da7314fe8d037e7275c9a57b63e0f",
+      "ts": 1807360000003072
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "rec.put",
+      "op_bytes": "a76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710564626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a364646f6e65f4646e6f7465f666706f696e7473056464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "0e62904ffdf23912f4547f7bda0c2baca802446dd702710de938dec25558a5ca",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000004096
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 5
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "rec.put"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "t1"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "tasks"
+                  }
+                ],
+                [
+                  "fields",
+                  {
+                    "map": [
+                      [
+                        "done",
+                        {
+                          "bool": false
+                        }
+                      ],
+                      [
+                        "note",
+                        {
+                          "null": true
+                        }
+                      ],
+                      [
+                        "points",
+                        {
+                          "int": 5
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c18"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 5,
+      "signed_op": "a2626f7058c8a76176016274731b00066bc8cac810006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710564626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a364646f6e65f4646e6f7465f666706f696e7473056464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840133ecaf95d7f11d5160bdb98b12d75bd93a54801edc70310c5d1cdd5a14666ff15501246fa4c77a03d9517057f895ab486ac19cfaf2e559671d8bd36535a8706",
+      "ts": 1807360000004096
+    },
+    {
+      "author": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "kind": "rec.put",
+      "op_bytes": "a76176016274731b00066bc8cac80c016277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a1657469746c656e57726974652074686520737065636464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "op_id": "6fb1e8472b1d24e903964c5f89f5a97a067fa196c23aa6e3b901b3ed2af8f93e",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000003073
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "rec.put"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "t1"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "tasks"
+                  }
+                ],
+                [
+                  "fields",
+                  {
+                    "map": [
+                      [
+                        "title",
+                        {
+                          "text": "Write the spec"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c18"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+            }
+          ]
+        ]
+      },
+      "seq": 1,
+      "signed_op": "a2626f7058c9a76176016274731b00066bc8cac80c016277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a46174677265632e70757462696462743164636f6c6c657461736b73666669656c6473a1657469746c656e57726974652074686520737065636464657073815820f0c9fae26178ba2a20419bf9c5cba702da8c05d6f1a058d22c15e25224204c1866617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394637369675840626b6ce4c13eb6465261416870254ea6f57156e2d189499e6205572397a7344b94136148e57f429efd9fed5ae84211ff2ab831fd086deb29570acc63f0323a0c",
+      "ts": 1807360000003073
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "text.ins",
+      "op_bytes": "a76176016274731b00066bc8cac814006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710664626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c65706167657364746578746b48656c6c6f20776f726c64656166746572f6656669656c6464626f647964646570738258200e62904ffdf23912f4547f7bda0c2baca802446dd702710de938dec25558a5ca58206fb1e8472b1d24e903964c5f89f5a97a067fa196c23aa6e3b901b3ed2af8f93e66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000005120
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 6
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "text.ins"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "home"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "pages"
+                  }
+                ],
+                [
+                  "text",
+                  {
+                    "text": "Hello world"
+                  }
+                ],
+                [
+                  "after",
+                  {
+                    "null": true
+                  }
+                ],
+                [
+                  "field",
+                  {
+                    "text": "body"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "0e62904ffdf23912f4547f7bda0c2baca802446dd702710de938dec25558a5ca"
+                },
+                {
+                  "bytes": "6fb1e8472b1d24e903964c5f89f5a97a067fa196c23aa6e3b901b3ed2af8f93e"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 6,
+      "signed_op": "a2626f7058f4a76176016274731b00066bc8cac814006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710664626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c65706167657364746578746b48656c6c6f20776f726c64656166746572f6656669656c6464626f647964646570738258200e62904ffdf23912f4547f7bda0c2baca802446dd702710de938dec25558a5ca58206fb1e8472b1d24e903964c5f89f5a97a067fa196c23aa6e3b901b3ed2af8f93e66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584076425ed4add3cdf25711627ed1c05ea0336f3c313a2991f2187cb2db2a52b3e52e771ce0fc7d10b676aa4caa0744f6a325e7981955405c26a2e66261b8d39205",
+      "ts": 1807360000005120
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "text.ins",
+      "op_bytes": "a76176016274731b00066bc8cac818006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710764626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c6570616765736474657874662c20646561726561667465728258205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e904656669656c6464626f647964646570738158205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e966617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "d85e4776d3c9d110b0a149d591aa769219a127a6dffeb3da42521bb8827b4cbc",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000006144
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 7
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "text.ins"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "home"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "pages"
+                  }
+                ],
+                [
+                  "text",
+                  {
+                    "text": ", dear"
+                  }
+                ],
+                [
+                  "after",
+                  {
+                    "array": [
+                      {
+                        "bytes": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9"
+                      },
+                      {
+                        "int": 4
+                      }
+                    ]
+                  }
+                ],
+                [
+                  "field",
+                  {
+                    "text": "body"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 7,
+      "signed_op": "a2626f7058f0a76176016274731b00066bc8cac818006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710764626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c6570616765736474657874662c20646561726561667465728258205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e904656669656c6464626f647964646570738158205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e966617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c63736967584086d4865f2d59f48596dc86bde7e7a19438347a3d5d4c14a6fc2eff3853441c8963369549fffa832a20754e10fdfebd124b3b56a1c371728c5115d3571aa0b60b",
+      "ts": 1807360000006144
+    },
+    {
+      "author": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "kind": "text.ins",
+      "op_bytes": "a76176016274731b00066bc8cac814016277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710264626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c657061676573647465787461216561667465728258205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e90a656669656c6464626f647964646570738158205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e966617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "op_id": "6c172f0f4fdee11a734e959eef3f30a1ca0d5e566d6d00524349543166b841a6",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000005121
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 2
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "text.ins"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "home"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "pages"
+                  }
+                ],
+                [
+                  "text",
+                  {
+                    "text": "!"
+                  }
+                ],
+                [
+                  "after",
+                  {
+                    "array": [
+                      {
+                        "bytes": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9"
+                      },
+                      {
+                        "int": 10
+                      }
+                    ]
+                  }
+                ],
+                [
+                  "field",
+                  {
+                    "text": "body"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+            }
+          ]
+        ]
+      },
+      "seq": 2,
+      "signed_op": "a2626f7058eba76176016274731b00066bc8cac814016277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710264626f6479a6617468746578742e696e7362696464686f6d6564636f6c6c657061676573647465787461216561667465728258205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e90a656669656c6464626f647964646570738158205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e966617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394637369675840ac6675714223c797c409eca457f32c1132833174215f124ea76ff762004d20fd230f3dab4aa3bf2b678d0e11d4512b16f06b3ce466f1d9dae6458e5797328b05",
+      "ts": 1807360000005121
+    },
+    {
+      "author": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "kind": "text.del",
+      "op_bytes": "a76176016274731b00066bc8cac814026277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710364626f6479a5617468746578742e64656c62696464686f6d6564636f6c6c657061676573656669656c6464626f64796672616e676573818358205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9000164646570738158206c172f0f4fdee11a734e959eef3f30a1ca0d5e566d6d00524349543166b841a666617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
+      "op_id": "c9b08531c50c7fe72daae5c483e45ded54b841e185bf630584808d3287825de3",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000005122
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 3
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "text.del"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "home"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "pages"
+                  }
+                ],
+                [
+                  "field",
+                  {
+                    "text": "body"
+                  }
+                ],
+                [
+                  "ranges",
+                  {
+                    "array": [
+                      {
+                        "array": [
+                          {
+                            "bytes": "5422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9"
+                          },
+                          {
+                            "int": 0
+                          },
+                          {
+                            "int": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "6c172f0f4fdee11a734e959eef3f30a1ca0d5e566d6d00524349543166b841a6"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+            }
+          ]
+        ]
+      },
+      "seq": 3,
+      "signed_op": "a2626f7058e7a76176016274731b00066bc8cac814026277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710364626f6479a5617468746578742e64656c62696464686f6d6564636f6c6c657061676573656669656c6464626f64796672616e676573818358205422b8db6e27c39df68b07c8d85adf902026afc7f30dd5cf33ef051ecf4650e9000164646570738158206c172f0f4fdee11a734e959eef3f30a1ca0d5e566d6d00524349543166b841a666617574686f7258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394637369675840a79db98317897932250ec3e96cdb90ef11e088262eab31219c07eb4447b38a1d5145a184e366a68451fd93c7848f74512499e0d007eb876f72d99ab6e11ff50d",
+      "ts": 1807360000005122
+    },
+    {
+      "author": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "kind": "rec.del",
+      "op_bytes": "a76176016274731b00066bc8cac81c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710864626f6479a36174677265632e64656c62696464676f6e6564636f6c6c657461736b736464657073825820c9b08531c50c7fe72daae5c483e45ded54b841e185bf630584808d3287825de35820d85e4776d3c9d110b0a149d591aa769219a127a6dffeb3da42521bb8827b4cbc66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "op_id": "53e962297a1ea873292dfc7411472c6cfe375337e528e35035988e6b31988031",
+      "op_typed": {
+        "map": [
+          [
+            "v",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "ts",
+            {
+              "int": 1807360000007168
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "seq",
+            {
+              "int": 8
+            }
+          ],
+          [
+            "body",
+            {
+              "map": [
+                [
+                  "t",
+                  {
+                    "text": "rec.del"
+                  }
+                ],
+                [
+                  "id",
+                  {
+                    "text": "gone"
+                  }
+                ],
+                [
+                  "coll",
+                  {
+                    "text": "tasks"
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "deps",
+            {
+              "array": [
+                {
+                  "bytes": "c9b08531c50c7fe72daae5c483e45ded54b841e185bf630584808d3287825de3"
+                },
+                {
+                  "bytes": "d85e4776d3c9d110b0a149d591aa769219a127a6dffeb3da42521bb8827b4cbc"
+                }
+              ]
+            }
+          ],
+          [
+            "author",
+            {
+              "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+            }
+          ]
+        ]
+      },
+      "seq": 8,
+      "signed_op": "a2626f7058d0a76176016274731b00066bc8cac81c006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710864626f6479a36174677265632e64656c62696464676f6e6564636f6c6c657461736b736464657073825820c9b08531c50c7fe72daae5c483e45ded54b841e185bf630584808d3287825de35820d85e4776d3c9d110b0a149d591aa769219a127a6dffeb3da42521bb8827b4cbc66617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840874b9bc5330571d0bb3c242c71479cd09e612b7efcd1225f232e50812548ab8a5c2cbe12601e2f26bb11bfb8e12b86d82a78b9d4df7342a8f9898d4d39138200",
+      "ts": 1807360000007168
+    }
+  ]
+}

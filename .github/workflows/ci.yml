@@ -40,13 +40,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-linux-android, crates: "-p meshcore-proto -p meshcore-engine" }
           - { target: wasm32-unknown-unknown, crates: "-p meshcore-proto -p meshcore-engine" }
-          - { target: aarch64-unknown-linux-gnu, crates: "-p meshcore-proto -p meshcore-engine -p meshcore-net" }
+          - { target: aarch64-linux-android, crates: "-p meshcore-proto -p meshcore-engine" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup target add ${{ matrix.target }}
+      # blake3 compiles C/SIMD code for aarch64: point cc-rs at the runner's Android NDK clang.
+      - if: matrix.target == 'aarch64-linux-android'
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
       - run: cargo check --locked --target ${{ matrix.target }} ${{ matrix.crates }}
+
+  aarch64-linux-test:
+    # Runs the core test suites for aarch64 under qemu user-mode emulation.
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: qemu-aarch64 -L /usr/aarch64-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
+      - run: rustup target add aarch64-unknown-linux-gnu
+      - run: cargo test --locked --target aarch64-unknown-linux-gnu -p meshcore-proto -p meshcore-engine -p meshcore-store -p meshcore-net
 
   ios-check:
     runs-on: macos-15
@@ -61,6 +78,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: make -C crates/meshcore-ffi/tests
+
+  kotlin-jvm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Uses the runner image's preinstalled JDK 21 and Gradle.
+      - run: JAVA_HOME="$JAVA_HOME_21_X64" make test-kotlin
 
   typescript:
     runs-on: ubuntu-24.04
@@ -79,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo run --locked -p meshcore-proto --example gen_vectors
+      - run: cargo run --locked -p meshcore-engine --example gen_vectors
       - run: git diff --exit-code specifications/test-vectors/
 
   interop:

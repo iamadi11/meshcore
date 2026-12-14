@@ -6,7 +6,7 @@ description: Change the MeshCore wire protocol safely across Rust and TypeScript
 1. ADR describing the change and compatibility impact (`create-adr`).
 2. Update `specifications/protocol/*.md` and `specifications/schemas/meshcore.cddl`.
 3. Implement in `crates/meshcore-proto` (and engine if semantic).
-4. Regenerate vectors: `cargo run -p meshcore-proto --example gen_vectors` (writes `specifications/test-vectors/`). Review the vector diff.
+4. Regenerate vectors: `cargo run -p meshcore-engine --example gen_vectors` (writes `specifications/test-vectors/`). Review the vector diff.
 5. Implement in `sdks/typescript`; `npm test` must pass the conformance suite.
 6. Add negative vectors (must-reject inputs).
 7. `make test-interop`.

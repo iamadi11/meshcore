@@ -13,6 +13,8 @@ MeshCore-operated server, no central database and no mandatory cloud account**.
 |---|---|
 | `crates/` | Rust core: protocol, storage, replication engine, networking, `Node` API, C ABI, CLI |
 | `sdks/typescript` | Independent TypeScript implementation (browser + Node) |
+| `bindings/kotlin` | Kotlin/JVM binding over the C ABI (JNA) |
+| `tests/interop` | Rust native peer ↔ TypeScript peer over WebSocket + Noise |
 | `apps/demo-web` | Jira/Confluence-style demo built only on the TS SDK |
 | `specifications/` | Language-independent protocol spec, CDDL schema, test vectors |
 | `docs/` | Architecture, ADRs, security, testing, engineering workflow, agent state |
@@ -24,7 +26,10 @@ make doctor && make bootstrap
 make verify          # fmt, clippy, tests
 ```
 
-See [docs/development/quickstart.md](docs/development/quickstart.md) for running two peers.
+Two peers syncing in five minutes: [docs/development/quickstart.md](docs/development/quickstart.md).
+Architecture: [docs/architecture/overview.md](docs/architecture/overview.md) ·
+platform support: [compatibility](docs/architecture/compatibility.md) ·
+security model: [threat model](docs/security/threat-model.md).
 
 ## License
 

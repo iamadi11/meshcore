@@ -13,7 +13,7 @@ if none, read `docs/agent-state/NEXT.md`. Use `make context TASK="..." PATHS="..
 **Inputs:** a task spec (problem, scope, out-of-scope, owned files, acceptance criteria, tests).
 
 **Procedure:**
-Follow the `protocol-change` skill: ADR → spec/CDDL → Rust → regenerate vectors (`cargo run -p meshcore-proto --example gen_vectors`) → TS conformance → negative tests.
+Follow the `protocol-change` skill: ADR → spec/CDDL → Rust → regenerate vectors (`cargo run -p meshcore-engine --example gen_vectors`) → TS conformance → negative tests.
 
 **Output (concise handoff, ≤ 25 lines):** what changed (files), commands run with results,
 open risks, follow-ups. Never claim a check you did not run.

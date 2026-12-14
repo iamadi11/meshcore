@@ -13,7 +13,9 @@ workspace = true
 
 [dependencies]
 meshcore.workspace = true
-tokio.workspace = true
+meshcore-engine.workspace = true
+meshcore-store.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -21,3 +23,5 @@ tracing-subscriber.workspace = true
 [[bin]]
 name = "meshcore"
 path = "src/main.rs"
+# The library crate `meshcore` owns target/doc/meshcore; the CLI has no API docs.
+doc = false

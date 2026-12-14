@@ -1,0 +1,57 @@
+; MeshCore protocol v1 — CDDL (RFC 8610). Encoding constraints (MDCBOR) are in
+; meshcore-protocol.md §1 and cannot be fully expressed in CDDL.
+
+peer-id      = bstr .size 32
+workspace-id = bstr .size 32
+op-id        = bstr .size 32
+safe-uint    = 0..9007199254740991
+safe-int     = -9007199254740991..9007199254740991
+
+; ---------- operations ----------
+signed-op = { "op": bstr .cbor op, "sig": bstr .size 64 }
+op = {
+  "v": 1,
+  "ws": workspace-id,
+  "author": peer-id,
+  "seq": 1..9007199254740991,
+  "deps": [0*32 op-id],          ; sorted ascending, unique
+  "ts": safe-uint,
+  "body": body,
+}
+body = genesis / member / rec-put / rec-del / text-ins / text-del
+genesis  = { "t": "genesis", "name": tstr .size (1..256), "nonce": bstr .size 16 }
+member   = { "t": "member", "peer": peer-id, "role": role }
+role     = "admin" / "writer" / "reader" / "none"
+coll     = tstr .size (1..64)
+rec-id   = tstr .size (1..128)
+fname    = tstr .size (1..64)        ; must not start with "_"
+rec-put  = { "t": "rec.put", "coll": coll, "id": rec-id, "fields": { 1*128 fname => value } }
+rec-del  = { "t": "rec.del", "coll": coll, "id": rec-id }
+char-id  = [op-id, safe-uint]
+text-ins = { "t": "text.ins", "coll": coll, "id": rec-id, "field": fname,
+             "after": char-id / null, "text": tstr .size (1..16384) }
+text-del = { "t": "text.del", "coll": coll, "id": rec-id, "field": fname,
+             "ranges": [1*256 [op-id, safe-uint, 1..9007199254740991]] }
+value    = nil / bool / safe-int / tstr / bstr / [* value] / { * tstr => value }  ; depth <= 8
+
+; ---------- handshake ----------
+identity-proof = { "id": peer-id, "sig": bstr .size 64 }
+
+; ---------- session messages ----------
+message = hello / sync / ops / synced / blob-get / blob-data / blob-missing / error / ping / pong
+hello        = { "t": "hello", "versions": [1*8 safe-uint], "agent": tstr .size (0..64), * tstr => any }
+version-vec  = [0*4096 [peer-id, safe-uint]]
+sync         = { "t": "sync", "ws": workspace-id, "vv": version-vec, * tstr => any }
+ops          = { "t": "ops", "ws": workspace-id, "ops": [1*256 bstr .cbor signed-op], * tstr => any }
+synced       = { "t": "synced", "ws": workspace-id, * tstr => any }
+blob-get     = { "t": "blob.get", "ws": workspace-id, "hash": bstr .size 32, * tstr => any }
+blob-data    = { "t": "blob.data", "ws": workspace-id, "hash": bstr .size 32, "offset": safe-uint,
+                 "total": safe-uint, "data": bstr .size (0..262144), * tstr => any }
+blob-missing = { "t": "blob.missing", "ws": workspace-id, "hash": bstr .size 32, * tstr => any }
+error        = { "t": "error", "code": tstr .size (0..64), ? "ws": workspace-id, "msg": tstr .size (0..256), * tstr => any }
+ping         = { "t": "ping", "n": safe-uint, * tstr => any }
+pong         = { "t": "pong", "n": safe-uint, * tstr => any }
+
+; ---------- discovery / tickets ----------
+beacon = { "t": "mc.beacon", "v": 1, "peer": peer-id, "port": 1..65535, "tags": [0*64 bstr .size 8] }
+ticket-body = { "ws": workspace-id, "peer": peer-id, "addrs": [0*16 tstr .size (0..256)] }  ; base64url text ≤ 4096 chars

@@ -1,6 +1,6 @@
 [package]
 name = "meshcore-store"
-description = "MeshCore local persistence: SQLite operation log, blobs, snapshots"
+description = "MeshCore local persistence: SQLite operation log, blobs, peers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

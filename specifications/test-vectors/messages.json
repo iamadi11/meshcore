@@ -1,0 +1,321 @@
+{
+  "beacon": {
+    "hex": "a56174696d632e626561636f6e617601647065657258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c64706f7274191ce8647461677381482d93638be8d0a99d"
+  },
+  "description": "Session messages (protocol §4.4), identity proof (§4.2), ticket (§5), beacon (§6).",
+  "identity_proof": {
+    "hex": "a262696458208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840ee6d170a7dff09fc77ead3a4ae2d4e248cb2e717bf758cb90ebade925775a9a1e715fe4906d5e6f27fc3d18fc90af4422aa5b3bc4175d63c57fe12bf1fb7af01",
+    "noise_static": "0909090909090909090909090909090909090909090909090909090909090909",
+    "seed": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "messages": [
+    {
+      "hex": "a361746568656c6c6f656167656e746f6d657368636f72652d72732f302e316876657273696f6e738101",
+      "name": "hello",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "hello"
+            }
+          ],
+          [
+            "agent",
+            {
+              "text": "meshcore-rs/0.1"
+            }
+          ],
+          [
+            "versions",
+            {
+              "array": [
+                {
+                  "int": 1
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a361746473796e63627676828258208139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394038258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c076277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc",
+      "name": "sync",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "sync"
+            }
+          ],
+          [
+            "vv",
+            {
+              "array": [
+                {
+                  "array": [
+                    {
+                      "bytes": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+                    },
+                    {
+                      "int": 3
+                    }
+                  ]
+                },
+                {
+                  "array": [
+                    {
+                      "bytes": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+                    },
+                    {
+                      "int": 7
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a36174636f70736277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc636f70738158e9a2626f70589da76176016274731b00066bc8cac800006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a361746767656e65736973646e616d6567766563746f7273656e6f6e6365500101010101010101010101010101010164646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840f77f260440fe7c037e7a1f78aefa54c7b29599149d7bd2588c7e6ef614b33ef64f3c9a475d059799c6377de2dc5291efee1ed5fc9152ed58fbb1b36e4e0ee507",
+      "name": "ops",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "ops"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "ops",
+            {
+              "array": [
+                {
+                  "bytes": "a2626f70589da76176016274731b00066bc8cac800006277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc637365710164626f6479a361746767656e65736973646e616d6567766563746f7273656e6f6e6365500101010101010101010101010101010164646570738066617574686f7258208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c637369675840f77f260440fe7c037e7a1f78aefa54c7b29599149d7bd2588c7e6ef614b33ef64f3c9a475d059799c6377de2dc5291efee1ed5fc9152ed58fbb1b36e4e0ee507"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a261746673796e6365646277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc",
+      "name": "synced",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "synced"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a3617468626c6f622e6765746277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc646861736858200707070707070707070707070707070707070707070707070707070707070707",
+      "name": "blob_get",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "blob.get"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "hash",
+            {
+              "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a6617469626c6f622e646174616277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc64646174614301020364686173685820070707070707070707070707070707070707070707070707070707070707070765746f74616c03666f666673657400",
+      "name": "blob_data",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "blob.data"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "data",
+            {
+              "bytes": "010203"
+            }
+          ],
+          [
+            "hash",
+            {
+              "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          ],
+          [
+            "total",
+            {
+              "int": 3
+            }
+          ],
+          [
+            "offset",
+            {
+              "int": 0
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a361746c626c6f622e6d697373696e676277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc646861736858200707070707070707070707070707070707070707070707070707070707070707",
+      "name": "blob_missing",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "blob.missing"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "hash",
+            {
+              "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a46174656572726f726277735820ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc636d73677470656572206973206e6f742061206d656d62657264636f64656a6e6f745f6d656d626572",
+      "name": "error",
+      "typed": {
+        "map": [
+          [
+            "t",
+            {
+              "text": "error"
+            }
+          ],
+          [
+            "ws",
+            {
+              "bytes": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+            }
+          ],
+          [
+            "msg",
+            {
+              "text": "peer is not a member"
+            }
+          ],
+          [
+            "code",
+            {
+              "text": "not_member"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a2616e182a61746470696e67",
+      "name": "ping",
+      "typed": {
+        "map": [
+          [
+            "n",
+            {
+              "int": 42
+            }
+          ],
+          [
+            "t",
+            {
+              "text": "ping"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a2616e182a617464706f6e67",
+      "name": "pong",
+      "typed": {
+        "map": [
+          [
+            "n",
+            {
+              "int": 42
+            }
+          ],
+          [
+            "t",
+            {
+              "text": "pong"
+            }
+          ]
+        ]
+      }
+    }
+  ],
+  "ticket": {
+    "addrs": [
+      "tcp://127.0.0.1:7400",
+      "ws://127.0.0.1:7401"
+    ],
+    "peer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+    "text": "mc1:o2J3c1gg7ilu0fDPRNcgJh1Aj3H-iiGVzW6hvu0O23Wcxuy9qrxkcGVlclggiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1xlYWRkcnOCdHRjcDovLzEyNy4wLjAuMTo3NDAwc3dzOi8vMTI3LjAuMC4xOjc0MDE",
+    "ws": "ee296ed1f0cf44d720261d408f71fe8a2195cd6ea1beed0edb759cc6ecbdaabc"
+  },
+  "unknown_type": {
+    "hex": "a261746a6675747572652e6d7367617801",
+    "note": "must be ignored, not rejected"
+  }
+}
