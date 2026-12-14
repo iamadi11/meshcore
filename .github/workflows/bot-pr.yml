@@ -1,0 +1,62 @@
+# Opens a pull request into dev as the strikebotclaude account whenever a claude/** branch is pushed.
+# Claude sessions push under the owner's account, and GitHub never lets a PR's author approve it, so the
+# PR must be authored by a separate identity for the owner to review and approve it.
+# Needs the repository secret BOT_PR_TOKEN: a fine-grained token of the bot account, limited to this
+# repository, with Contents and Pull requests read/write. See docs/operations/branch-protection.md.
+# No third-party actions and no checkout: the job never runs code from the pushed branch.
+name: bot-pr
+on:
+  push:
+    branches: ['claude/**']
+permissions: {}
+concurrency:
+  group: bot-pr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  open-pr:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.BOT_PR_TOKEN }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      BRANCH: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      BASE: dev
+    steps:
+      - name: Open PR as the bot (skips if one is already open)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::BOT_PR_TOKEN is not set; no PR opened for ${BRANCH}."
+            exit 0
+          fi
+          open=$(gh api "repos/${REPO}/pulls?state=open&head=${OWNER}:${BRANCH}" --jq 'length')
+          if [ "${open}" != "0" ]; then
+            echo "A PR for ${BRANCH} is already open."
+            exit 0
+          fi
+          ahead=$(gh api "repos/${REPO}/compare/${BASE}...${SHA}" --jq '.ahead_by')
+          if [ "${ahead}" = "0" ]; then
+            echo "${BRANCH} has no commits ahead of ${BASE}."
+            exit 0
+          fi
+          msg=$(gh api "repos/${REPO}/commits/${SHA}" --jq '.commit.message')
+          title=$(printf '%s\n' "${msg}" | head -n 1)
+          {
+            printf '_Opened by the bot for branch `%s`. The author fills in this description and marks the PR ready._\n\n' "${BRANCH}"
+            if gh api "repos/${REPO}/contents/.github/PULL_REQUEST_TEMPLATE.md?ref=${BASE}" \
+                 -H 'Accept: application/vnd.github.raw' > template.md 2>/dev/null; then
+              cat template.md
+            fi
+          } > body.md
+          number=$(gh api "repos/${REPO}/pulls" -f title="${title}" -f head="${BRANCH}" -f base="${BASE}" \
+            -F draft=true -F body=@body.md --jq '.number')
+          echo "Opened PR #${number} for ${BRANCH}."
+          gh api -X POST "repos/${REPO}/issues/${number}/assignees" -f "assignees[]=${OWNER}" >/dev/null \
+            || echo "::warning::could not assign ${OWNER}"
+          gh api -X POST "repos/${REPO}/pulls/${number}/requested_reviewers" -f "reviewers[]=${OWNER}" >/dev/null \
+            || echo "::warning::could not request review from ${OWNER}"
