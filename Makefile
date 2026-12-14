@@ -34,6 +34,9 @@ test-kotlin: ## Kotlin/JVM binding over the C ABI (needs JDK 21 + Gradle)
 	cargo build --locked -p meshcore-ffi
 	cd bindings/kotlin && gradle --no-daemon test
 
+test-demo: ## Demo web app: typecheck, unit tests, build, e2e (real browser + native peer)
+	cd $(DEMO) && npm ci && npm run typecheck && npm test && npm run build && npm run e2e
+
 test-interop: ## Cross-language interoperability (Rust native peer <-> TS peer)
 	@scripts/interop.sh
 
