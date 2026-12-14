@@ -1,0 +1,259 @@
+{
+  "description": "MDCBOR (protocol §1). valid: encode(value)==hex and decode(hex)==value. invalid: decode(hex) must fail.",
+  "invalid": [
+    {
+      "error": "non-shortest encoding",
+      "hex": "1805",
+      "name": "noncanonical_int"
+    },
+    {
+      "error": "non-shortest encoding",
+      "hex": "190005",
+      "name": "noncanonical_len16"
+    },
+    {
+      "error": "forbidden",
+      "hex": "f90000",
+      "name": "float_half"
+    },
+    {
+      "error": "forbidden",
+      "hex": "c000",
+      "name": "tag"
+    },
+    {
+      "error": "forbidden",
+      "hex": "9fff",
+      "name": "indefinite_array"
+    },
+    {
+      "error": "forbidden",
+      "hex": "f7",
+      "name": "undefined"
+    },
+    {
+      "error": "trailing bytes",
+      "hex": "0000",
+      "name": "trailing"
+    },
+    {
+      "error": "invalid utf-8",
+      "hex": "62fffe",
+      "name": "bad_utf8"
+    },
+    {
+      "error": "key order",
+      "hex": "a262616101616202",
+      "name": "unsorted_keys"
+    },
+    {
+      "error": "key order",
+      "hex": "a2616101616102",
+      "name": "duplicate_keys"
+    },
+    {
+      "error": "key type",
+      "hex": "a10102",
+      "name": "int_key"
+    },
+    {
+      "error": "integer range",
+      "hex": "1b0020000000000000",
+      "name": "int_2^53"
+    },
+    {
+      "error": "integer range",
+      "hex": "3b001fffffffffffff",
+      "name": "neg_2^53"
+    },
+    {
+      "error": "length",
+      "hex": "62ff",
+      "name": "truncated"
+    },
+    {
+      "error": "length",
+      "hex": "5b0000000100000000",
+      "name": "huge_bytes_len"
+    },
+    {
+      "error": "depth",
+      "hex": "81818181818181818181818181818181818100",
+      "name": "depth_17"
+    }
+  ],
+  "valid": [
+    {
+      "hex": "00",
+      "name": "zero",
+      "value": {
+        "int": 0
+      }
+    },
+    {
+      "hex": "17",
+      "name": "int23",
+      "value": {
+        "int": 23
+      }
+    },
+    {
+      "hex": "1818",
+      "name": "int24",
+      "value": {
+        "int": 24
+      }
+    },
+    {
+      "hex": "18ff",
+      "name": "int255",
+      "value": {
+        "int": 255
+      }
+    },
+    {
+      "hex": "190100",
+      "name": "int256",
+      "value": {
+        "int": 256
+      }
+    },
+    {
+      "hex": "1a00010000",
+      "name": "int65536",
+      "value": {
+        "int": 65536
+      }
+    },
+    {
+      "hex": "1b0000000100000000",
+      "name": "int2^32",
+      "value": {
+        "int": 4294967296
+      }
+    },
+    {
+      "hex": "1b001fffffffffffff",
+      "name": "max_safe",
+      "value": {
+        "int": 9007199254740991
+      }
+    },
+    {
+      "hex": "20",
+      "name": "neg1",
+      "value": {
+        "int": -1
+      }
+    },
+    {
+      "hex": "3818",
+      "name": "neg25",
+      "value": {
+        "int": -25
+      }
+    },
+    {
+      "hex": "3b001ffffffffffffe",
+      "name": "min_safe",
+      "value": {
+        "int": -9007199254740991
+      }
+    },
+    {
+      "hex": "60",
+      "name": "empty_text",
+      "value": {
+        "text": ""
+      }
+    },
+    {
+      "hex": "6b68c3a96c6c6f20f09f9880",
+      "name": "unicode_text",
+      "value": {
+        "text": "héllo 😀"
+      }
+    },
+    {
+      "hex": "44000102ff",
+      "name": "bytes",
+      "value": {
+        "bytes": "000102ff"
+      }
+    },
+    {
+      "hex": "83f4f5f6",
+      "name": "bool_null",
+      "value": {
+        "array": [
+          {
+            "bool": false
+          },
+          {
+            "bool": true
+          },
+          {
+            "null": true
+          }
+        ]
+      }
+    },
+    {
+      "hex": "a46161036162016261610262616204",
+      "name": "map_key_order",
+      "value": {
+        "map": [
+          [
+            "a",
+            {
+              "int": 3
+            }
+          ],
+          [
+            "b",
+            {
+              "int": 1
+            }
+          ],
+          [
+            "aa",
+            {
+              "int": 2
+            }
+          ],
+          [
+            "ab",
+            {
+              "int": 4
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "hex": "a1617881a1617940",
+      "name": "nested",
+      "value": {
+        "map": [
+          [
+            "x",
+            {
+              "array": [
+                {
+                  "map": [
+                    [
+                      "y",
+                      {
+                        "bytes": ""
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

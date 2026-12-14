@@ -694,6 +694,7 @@ dependencies = [
 name = "meshcore-engine"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "hex",
  "meshcore-proto",
  "proptest",
