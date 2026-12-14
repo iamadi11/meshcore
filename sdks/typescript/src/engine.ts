@@ -5,11 +5,10 @@
  *
  * Invariant: the materialised state is a pure function of the set of valid ops.
  */
-import { compareBytes, fromHex, toHex } from './bytes.ts';
+import { charLen, compareBytes, fromHex, toHex } from './bytes.ts';
 import type { Value } from './cbor.ts';
 import { sortedObject, type Json } from './json.ts';
 import {
-  charLen,
   isDataBody,
   LIMITS,
   roleRank,
@@ -371,9 +370,10 @@ export class Workspace {
     let deps = [...this.#heads].sort();
     if (deps.length > LIMITS.MAX_DEPS) {
       const ownLast = this.#byAuthorSeq.get(`${a}:${seq - 1}`);
-      deps = deps.slice(0, LIMITS.MAX_DEPS - 1);
-      if (ownLast !== undefined && !deps.includes(ownLast)) deps.push(ownLast);
-      deps.sort();
+      const first = deps.slice(0, LIMITS.MAX_DEPS);
+      // Keep our previous op (it may not even be a head) so the author chain rule holds.
+      if (ownLast === undefined || first.includes(ownLast)) deps = first;
+      else deps = [...deps.slice(0, LIMITS.MAX_DEPS - 1), ownLast].sort();
     }
     let depTs = 0;
     for (const d of deps) depTs = Math.max(depTs, this.#entries.get(d)?.op.op.ts ?? 0);

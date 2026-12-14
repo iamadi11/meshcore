@@ -528,9 +528,8 @@ export function decodeMessage(bytes: Uint8Array): Message {
       const msg = f.text('msg');
       const w = f.opt('ws');
       const ws = w === undefined ? null : asBytesN(w, 32, 'error.ws');
-      if (utf8Length(msg) > LIMITS.MAX_ERROR_MSG_BYTES || utf8Length(code) > LIMITS.MAX_NAME_BYTES) {
-        throw new ProtoError('Invalid', 'error fields');
-      }
+      // Spec §4.4 bounds only `msg` (≤ 256 B); `code` is bounded by the record size.
+      if (utf8Length(msg) > LIMITS.MAX_ERROR_MSG_BYTES) throw new ProtoError('Invalid', 'error.msg');
       return { t, code, ws, msg };
     }
     case 'ping':
@@ -638,6 +637,3 @@ export function decodeBeacon(bytes: Uint8Array): Beacon {
   f.finish();
   return { peer, port, tags };
 }
-
-/** Number of Unicode scalar values in `s` (re-exported for text indices). */
-export { charLen };
