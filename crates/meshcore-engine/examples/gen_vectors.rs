@@ -5,7 +5,9 @@
 use meshcore_engine::{Ingested, Workspace};
 use meshcore_proto::cbor::{self, Value};
 use meshcore_proto::crypto::{self, domain};
-use meshcore_proto::{Beacon, Body, DelRange, Identity, Message, Op, PeerId, Role, SignedOp, Ticket, WorkspaceId};
+use meshcore_proto::{
+    Beacon, Body, DelRange, Identity, Message, Op, PeerId, Role, SignedOp, Ticket, WorkspaceId,
+};
 use serde_json::{json, Value as J};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,7 +25,9 @@ fn typed(v: &Value) -> J {
         Value::Bytes(b) => json!({ "bytes": hx(b) }),
         Value::Text(s) => json!({ "text": s }),
         Value::Array(a) => json!({ "array": a.iter().map(typed).collect::<Vec<_>>() }),
-        Value::Map(m) => json!({ "map": m.iter().map(|(k, v)| json!([k, typed(v)])).collect::<Vec<_>>() }),
+        Value::Map(m) => {
+            json!({ "map": m.iter().map(|(k, v)| json!([k, typed(v)])).collect::<Vec<_>>() })
+        }
         Value::Bool(b) => json!({ "bool": b }),
         Value::Null => json!({ "null": true }),
     }
@@ -56,18 +60,41 @@ impl P {
         let id = ident(seed);
         let nonce = [seed; 16];
         let wsid = WorkspaceId::derive(&id.peer_id(), &nonce);
-        let mut p = P { id, ws: Workspace::new(wsid), clock: NOW };
-        let op = Op { ws: wsid, author: p.id.peer_id(), seq: 1, deps: vec![], ts: NOW * 1024, body: Body::Genesis { name: "vectors".into(), nonce } };
-        p.ws.ingest(SignedOp::sign(&p.id, op).unwrap(), NOW).unwrap();
+        let mut p = P {
+            id,
+            ws: Workspace::new(wsid),
+            clock: NOW,
+        };
+        let op = Op {
+            ws: wsid,
+            author: p.id.peer_id(),
+            seq: 1,
+            deps: vec![],
+            ts: NOW * 1024,
+            body: Body::Genesis {
+                name: "vectors".into(),
+                nonce,
+            },
+        };
+        p.ws.ingest(SignedOp::sign(&p.id, op).unwrap(), NOW)
+            .unwrap();
         p
     }
     fn join(seed: u8, ws: WorkspaceId) -> P {
-        P { id: ident(seed), ws: Workspace::new(ws), clock: NOW }
+        P {
+            id: ident(seed),
+            ws: Workspace::new(ws),
+            clock: NOW,
+        }
     }
     fn act(&mut self, body: Body) -> Arc<SignedOp> {
         self.clock += 1;
         let op = self.ws.prepare(self.id.peer_id(), body, self.clock);
-        match self.ws.ingest(SignedOp::sign(&self.id, op).unwrap(), self.clock).unwrap() {
+        match self
+            .ws
+            .ingest(SignedOp::sign(&self.id, op).unwrap(), self.clock)
+            .unwrap()
+        {
             Ingested::Applied(v) => v[0].clone(),
             o => panic!("{o:?}"),
         }
@@ -78,11 +105,21 @@ impl P {
         }
     }
     fn put(&mut self, coll: &str, id: &str, fields: Vec<(&str, Value)>) -> Arc<SignedOp> {
-        self.act(Body::RecPut { coll: coll.into(), id: id.into(), fields: fields.into_iter().map(|(k, v)| (k.into(), v)).collect() })
+        self.act(Body::RecPut {
+            coll: coll.into(),
+            id: id.into(),
+            fields: fields.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+        })
     }
 }
 
-fn scenario(name: &str, desc: &str, ops: Vec<Arc<SignedOp>>, ws: WorkspaceId, rejected: Vec<(SignedOp, &str)>) -> J {
+fn scenario(
+    name: &str,
+    desc: &str,
+    ops: Vec<Arc<SignedOp>>,
+    ws: WorkspaceId,
+    rejected: Vec<(SignedOp, &str)>,
+) -> J {
     // Reverse delivery order to exercise pending buffering in consumers.
     let mut fresh = Workspace::new(ws);
     for o in ops.iter().rev() {
@@ -92,7 +129,9 @@ fn scenario(name: &str, desc: &str, ops: Vec<Arc<SignedOp>>, ws: WorkspaceId, re
     let st = state_json(&fresh.canonical_state());
     let mut rej = vec![];
     for (op, why) in rejected {
-        let err = fresh.ingest(op.clone(), NOW + 1_000_000).expect_err("must reject");
+        let err = fresh
+            .ingest(op.clone(), NOW + 1_000_000)
+            .expect_err("must reject");
         assert_eq!(format!("{err:?}"), why);
         rej.push(json!({ "signed_op": hx(&op.encode()), "error": why }));
     }
@@ -130,9 +169,26 @@ fn main() {
         ("empty_text", Value::text("")),
         ("unicode_text", Value::text("héllo 😀")),
         ("bytes", Value::bytes(vec![0, 1, 2, 255])),
-        ("bool_null", Value::Array(vec![Value::Bool(false), Value::Bool(true), Value::Null])),
-        ("map_key_order", Value::map([("b", Value::Int(1)), ("aa", Value::Int(2)), ("a", Value::Int(3)), ("ab", Value::Int(4))])),
-        ("nested", Value::map([("x", Value::Array(vec![Value::map([("y", Value::bytes(vec![]))])]))])),
+        (
+            "bool_null",
+            Value::Array(vec![Value::Bool(false), Value::Bool(true), Value::Null]),
+        ),
+        (
+            "map_key_order",
+            Value::map([
+                ("b", Value::Int(1)),
+                ("aa", Value::Int(2)),
+                ("a", Value::Int(3)),
+                ("ab", Value::Int(4)),
+            ]),
+        ),
+        (
+            "nested",
+            Value::map([(
+                "x",
+                Value::Array(vec![Value::map([("y", Value::bytes(vec![]))])]),
+            )]),
+        ),
     ];
     let invalid: Vec<(&str, &str, &str)> = vec![
         ("noncanonical_int", "1805", "non-shortest encoding"),
@@ -150,7 +206,11 @@ fn main() {
         ("neg_2^53", "3b001fffffffffffff", "integer range"),
         ("truncated", "62ff", "length"),
         ("huge_bytes_len", "5b0000000100000000", "length"),
-        ("depth_17", "81818181818181818181818181818181818100", "depth"),
+        (
+            "depth_17",
+            "81818181818181818181818181818181818100",
+            "depth",
+        ),
     ];
     write(
         "cbor.json",
@@ -161,7 +221,10 @@ fn main() {
         }),
     );
     for (_, h, _) in &invalid {
-        assert!(cbor::decode(&hex::decode(h.replace(' ', "")).unwrap()).is_err(), "{h}");
+        assert!(
+            cbor::decode(&hex::decode(h.replace(' ', "")).unwrap()).is_err(),
+            "{h}"
+        );
     }
 
     // ---- crypto.json ----
@@ -191,24 +254,68 @@ fn main() {
     let wsid = o.ws.id();
     let mut w = P::join(2, wsid);
     let r = P::join(3, wsid);
-    let m1 = o.act(Body::Member { peer: w.id.peer_id(), role: Role::Writer });
-    let m2 = o.act(Body::Member { peer: r.id.peer_id(), role: Role::Reader });
-    let p1 = o.put("tasks", "t1", vec![("title", Value::text("Write spec")), ("points", Value::Int(3)), ("tags", Value::Array(vec![Value::text("p1")])), ("blob", Value::map([("hash", Value::bytes(vec![7; 32])), ("size", Value::Int(10))]))]);
+    let m1 = o.act(Body::Member {
+        peer: w.id.peer_id(),
+        role: Role::Writer,
+    });
+    let m2 = o.act(Body::Member {
+        peer: r.id.peer_id(),
+        role: Role::Reader,
+    });
+    let p1 = o.put(
+        "tasks",
+        "t1",
+        vec![
+            ("title", Value::text("Write spec")),
+            ("points", Value::Int(3)),
+            ("tags", Value::Array(vec![Value::text("p1")])),
+            (
+                "blob",
+                Value::map([
+                    ("hash", Value::bytes(vec![7; 32])),
+                    ("size", Value::Int(10)),
+                ]),
+            ),
+        ],
+    );
     w.sync_from(&o);
-    let p2 = w.put("tasks", "t1", vec![("title", Value::text("Write the spec"))]);
-    let p3 = o.put("tasks", "t1", vec![("points", Value::Int(5)), ("done", Value::Bool(false)), ("note", Value::Null)]);
+    let p2 = w.put(
+        "tasks",
+        "t1",
+        vec![("title", Value::text("Write the spec"))],
+    );
+    let p3 = o.put(
+        "tasks",
+        "t1",
+        vec![
+            ("points", Value::Int(5)),
+            ("done", Value::Bool(false)),
+            ("note", Value::Null),
+        ],
+    );
     o.sync_from(&w);
-    let t1 = o.act(Body::TextIns { coll: "pages".into(), id: "home".into(), field: "body".into(), after: None, text: "Hello world".into() });
+    let t1 = o.act(Body::TextIns {
+        coll: "pages".into(),
+        id: "home".into(),
+        field: "body".into(),
+        after: None,
+        text: "Hello world".into(),
+    });
     w.sync_from(&o);
     let b1 = o.ws.text_insert_body("pages", "home", "body", 5, ", dear");
     let t2 = o.act(b1);
     let b2 = w.ws.text_insert_body("pages", "home", "body", 11, "!");
     let t3 = w.act(b2);
-    let d1 = w.ws.text_delete_body("pages", "home", "body", 0, 1).unwrap();
+    let d1 =
+        w.ws.text_delete_body("pages", "home", "body", 0, 1)
+            .unwrap();
     let t4 = w.act(d1);
     o.sync_from(&w);
     w.sync_from(&o);
-    let del = o.act(Body::RecDel { coll: "tasks".into(), id: "gone".into() });
+    let del = o.act(Body::RecDel {
+        coll: "tasks".into(),
+        id: "gone".into(),
+    });
     let all: Vec<Arc<SignedOp>> = o.ws.ops().cloned().collect();
     let genesis = all[0].clone();
 
@@ -221,33 +328,78 @@ fn main() {
     bad_sig.sig[0] ^= 1;
     let unknown_key = {
         let mut v = p1.op.to_value();
-        if let Value::Map(m) = &mut v { m.push(("extra".into(), Value::Null)); }
+        if let Value::Map(m) = &mut v {
+            m.push(("extra".into(), Value::Null));
+        }
         let ob = cbor::encode(&v);
-        cbor::encode(&Value::map([("op", Value::bytes(ob.clone())), ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec()))]))
+        cbor::encode(&Value::map([
+            ("op", Value::bytes(ob.clone())),
+            ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec())),
+        ]))
     };
     let raw_signed = |op: &Op| {
         let ob = cbor::encode(&op.to_value());
-        cbor::encode(&Value::map([("op", Value::bytes(ob.clone())), ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec()))]))
+        cbor::encode(&Value::map([
+            ("op", Value::bytes(ob.clone())),
+            ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec())),
+        ]))
     };
-    let unsorted_deps = raw_signed(&Op { deps: vec![p1.id, genesis.id].into_iter().rev().collect::<Vec<_>>().into_iter().rev().collect(), ..p3.op.clone() });
+    let unsorted_deps = raw_signed(&Op {
+        deps: vec![p1.id, genesis.id]
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect(),
+        ..p3.op.clone()
+    });
     let mut two = vec![p1.id, genesis.id];
     two.sort();
     two.reverse();
-    let unsorted_deps2 = raw_signed(&Op { deps: two, ..p3.op.clone() });
+    let unsorted_deps2 = raw_signed(&Op {
+        deps: two,
+        ..p3.op.clone()
+    });
     let _ = unsorted_deps;
-    let reserved_field = raw_signed(&Op { body: Body::RecPut { coll: "c".into(), id: "x".into(), fields: vec![("_x".into(), Value::Int(1))] }, ..p3.op.clone() });
-    let zero_seq = raw_signed(&Op { seq: 0, ..p3.op.clone() });
-    let forged_genesis = raw_signed(&Op { ws: WorkspaceId([0; 32]), ..genesis.op.clone() });
-    let no_deps = raw_signed(&Op { deps: vec![], ..p3.op.clone() });
+    let reserved_field = raw_signed(&Op {
+        body: Body::RecPut {
+            coll: "c".into(),
+            id: "x".into(),
+            fields: vec![("_x".into(), Value::Int(1))],
+        },
+        ..p3.op.clone()
+    });
+    let zero_seq = raw_signed(&Op {
+        seq: 0,
+        ..p3.op.clone()
+    });
+    let forged_genesis = raw_signed(&Op {
+        ws: WorkspaceId([0; 32]),
+        ..genesis.op.clone()
+    });
+    let no_deps = raw_signed(&Op {
+        deps: vec![],
+        ..p3.op.clone()
+    });
     let bad_role = {
         let mut v = m1.op.to_value();
         if let Value::Map(m) = &mut v {
             for (k, b) in m.iter_mut() {
-                if k == "body" { *b = Value::map([("t", Value::text("member")), ("peer", Value::bytes(vec![2; 32])), ("role", Value::text("owner"))]); }
+                if k == "body" {
+                    *b = Value::map([
+                        ("t", Value::text("member")),
+                        ("peer", Value::bytes(vec![2; 32])),
+                        ("role", Value::text("owner")),
+                    ]);
+                }
             }
         }
         let ob = cbor::encode(&v);
-        cbor::encode(&Value::map([("op", Value::bytes(ob.clone())), ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec()))]))
+        cbor::encode(&Value::map([
+            ("op", Value::bytes(ob.clone())),
+            ("sig", Value::bytes(id.sign(domain::SIG_OP, &ob).to_vec())),
+        ]))
     };
     let invalid_ops = vec![
         ("bad_signature", bad_sig.encode()),
@@ -275,13 +427,111 @@ fn main() {
     let mut scenarios = vec![];
     // Rejections against the final state of scenario 1.
     let stranger = ident(9);
-    let st_op = SignedOp::sign(&stranger, Op { ws: wsid, author: stranger.peer_id(), seq: 1, deps: vec![genesis.id], ts: genesis.op.ts + 5, body: Body::RecPut { coll: "x".into(), id: "y".into(), fields: vec![("a".into(), Value::Int(1))] } }).unwrap();
-    let rd_op = SignedOp::sign(&r.id, Op { ws: wsid, author: r.id.peer_id(), seq: 1, deps: vec![m2.id], ts: m2.op.ts + 5, body: Body::RecPut { coll: "x".into(), id: "y".into(), fields: vec![("a".into(), Value::Int(1))] } }).unwrap();
-    let eq_op = SignedOp::sign(&o.id, Op { ts: p1.op.ts + 1, body: Body::RecDel { coll: "z".into(), id: "z".into() }, ..p1.op.clone() }).unwrap();
-    let gap_op = SignedOp::sign(&o.id, Op { seq: 99, deps: vec![del.id], ts: del.op.ts + 1, ..del.op.clone() }).unwrap();
-    let ts_op = SignedOp::sign(&w.id, Op { ws: wsid, author: w.id.peer_id(), seq: t4.op.seq + 1, deps: vec![t4.id], ts: t4.op.ts, body: Body::RecDel { coll: "a".into(), id: "b".into() } }).unwrap();
-    let badref = SignedOp::sign(&w.id, Op { ws: wsid, author: w.id.peer_id(), seq: t4.op.seq + 1, deps: vec![t4.id], ts: t4.op.ts + 1, body: Body::TextDel { coll: "pages".into(), id: "home".into(), field: "body".into(), ranges: vec![DelRange { op: t1.id, start: 10, len: 5 }] } }).unwrap();
-    let wgrant = SignedOp::sign(&w.id, Op { ws: wsid, author: w.id.peer_id(), seq: t4.op.seq + 1, deps: vec![t4.id], ts: t4.op.ts + 1, body: Body::Member { peer: stranger.peer_id(), role: Role::Writer } }).unwrap();
+    let st_op = SignedOp::sign(
+        &stranger,
+        Op {
+            ws: wsid,
+            author: stranger.peer_id(),
+            seq: 1,
+            deps: vec![genesis.id],
+            ts: genesis.op.ts + 5,
+            body: Body::RecPut {
+                coll: "x".into(),
+                id: "y".into(),
+                fields: vec![("a".into(), Value::Int(1))],
+            },
+        },
+    )
+    .unwrap();
+    let rd_op = SignedOp::sign(
+        &r.id,
+        Op {
+            ws: wsid,
+            author: r.id.peer_id(),
+            seq: 1,
+            deps: vec![m2.id],
+            ts: m2.op.ts + 5,
+            body: Body::RecPut {
+                coll: "x".into(),
+                id: "y".into(),
+                fields: vec![("a".into(), Value::Int(1))],
+            },
+        },
+    )
+    .unwrap();
+    let eq_op = SignedOp::sign(
+        &o.id,
+        Op {
+            ts: p1.op.ts + 1,
+            body: Body::RecDel {
+                coll: "z".into(),
+                id: "z".into(),
+            },
+            ..p1.op.clone()
+        },
+    )
+    .unwrap();
+    let gap_op = SignedOp::sign(
+        &o.id,
+        Op {
+            seq: 99,
+            deps: vec![del.id],
+            ts: del.op.ts + 1,
+            ..del.op.clone()
+        },
+    )
+    .unwrap();
+    let ts_op = SignedOp::sign(
+        &w.id,
+        Op {
+            ws: wsid,
+            author: w.id.peer_id(),
+            seq: t4.op.seq + 1,
+            deps: vec![t4.id],
+            ts: t4.op.ts,
+            body: Body::RecDel {
+                coll: "a".into(),
+                id: "b".into(),
+            },
+        },
+    )
+    .unwrap();
+    let badref = SignedOp::sign(
+        &w.id,
+        Op {
+            ws: wsid,
+            author: w.id.peer_id(),
+            seq: t4.op.seq + 1,
+            deps: vec![t4.id],
+            ts: t4.op.ts + 1,
+            body: Body::TextDel {
+                coll: "pages".into(),
+                id: "home".into(),
+                field: "body".into(),
+                ranges: vec![DelRange {
+                    op: t1.id,
+                    start: 10,
+                    len: 5,
+                }],
+            },
+        },
+    )
+    .unwrap();
+    let wgrant = SignedOp::sign(
+        &w.id,
+        Op {
+            ws: wsid,
+            author: w.id.peer_id(),
+            seq: t4.op.seq + 1,
+            deps: vec![t4.id],
+            ts: t4.op.ts + 1,
+            body: Body::Member {
+                peer: stranger.peer_id(),
+                role: Role::Writer,
+            },
+        },
+    )
+    .unwrap();
     let _ = (&p2, &p3, &t2, &t3);
     scenarios.push(scenario(
         "records_text_membership",
@@ -295,30 +545,60 @@ fn main() {
     let mut o = P::genesis(4);
     let ws2 = o.ws.id();
     let mut w = P::join(5, ws2);
-    o.act(Body::Member { peer: w.id.peer_id(), role: Role::Writer });
+    o.act(Body::Member {
+        peer: w.id.peer_id(),
+        role: Role::Writer,
+    });
     w.sync_from(&o);
     w.put("doc", "before", vec![("v", Value::text("kept"))]);
     o.sync_from(&w);
-    o.act(Body::Member { peer: w.id.peer_id(), role: Role::None });
+    o.act(Body::Member {
+        peer: w.id.peer_id(),
+        role: Role::None,
+    });
     w.put("doc", "concurrent", vec![("v", Value::text("discarded"))]);
-    w.act(Body::TextIns { coll: "doc".into(), id: "before".into(), field: "body".into(), after: None, text: "ghost".into() });
+    w.act(Body::TextIns {
+        coll: "doc".into(),
+        id: "before".into(),
+        field: "body".into(),
+        after: None,
+        text: "ghost".into(),
+    });
     o.sync_from(&w);
     o.put("doc", "after", vec![("v", Value::text("owner"))]);
-    scenarios.push(scenario("revocation_wins", "Writer's ops concurrent with its revocation are ineffective; earlier ops remain.", o.ws.ops().cloned().collect(), ws2, vec![]));
+    scenarios.push(scenario(
+        "revocation_wins",
+        "Writer's ops concurrent with its revocation are ineffective; earlier ops remain.",
+        o.ws.ops().cloned().collect(),
+        ws2,
+        vec![],
+    ));
 
     // Scenario 3: remove-wins + concurrent membership (most restrictive) + admin grants + unicode text.
     let mut o = P::genesis(6);
     let ws3 = o.ws.id();
     let mut a = P::join(7, ws3);
     let tgt = ident(8).peer_id();
-    o.act(Body::Member { peer: a.id.peer_id(), role: Role::Admin });
+    o.act(Body::Member {
+        peer: a.id.peer_id(),
+        role: Role::Admin,
+    });
     a.sync_from(&o);
-    o.act(Body::Member { peer: tgt, role: Role::Writer });
-    a.act(Body::Member { peer: tgt, role: Role::Reader });
+    o.act(Body::Member {
+        peer: tgt,
+        role: Role::Writer,
+    });
+    a.act(Body::Member {
+        peer: tgt,
+        role: Role::Reader,
+    });
     a.put("c", "r", vec![("f", Value::Int(1))]);
     o.sync_from(&a);
     a.sync_from(&o);
-    o.act(Body::RecDel { coll: "c".into(), id: "r".into() });
+    o.act(Body::RecDel {
+        coll: "c".into(),
+        id: "r".into(),
+    });
     a.put("c", "r", vec![("f", Value::Int(2))]);
     let b = a.ws.text_insert_body("c", "u", "t", 0, "é😀x");
     a.act(b);
@@ -327,24 +607,81 @@ fn main() {
     o.sync_from(&a);
     let _ = PeerId([0; 32]);
     scenarios.push(scenario("remove_wins_and_roles", "Remove-wins delete vs concurrent put; concurrent grants resolve to most restrictive; unicode scalar indexing.", o.ws.ops().cloned().collect(), ws3, vec![]));
-    write("state.json", json!({ "description": "Replay ops (any order) into a fresh replica of the genesis workspace; canonical state (semantics §8) must equal expected_state; rejected_after ops must then be rejected with the given error.", "scenarios": scenarios }));
+    write(
+        "state.json",
+        json!({ "description": "Replay ops (any order) into a fresh replica of the genesis workspace; canonical state (semantics §8) must equal expected_state; rejected_after ops must then be rejected with the given error.", "scenarios": scenarios }),
+    );
 
     // ---- messages.json ----
     let msgs = vec![
-        ("hello", Message::Hello { versions: vec![1], agent: "meshcore-rs/0.1".into() }),
-        ("sync", Message::Sync { ws: wsid, vv: vec![(ident(1).peer_id(), 7), (ident(2).peer_id(), 3)].into_iter().collect::<std::collections::BTreeMap<_, _>>().into_iter().collect() }),
-        ("ops", Message::Ops { ws: wsid, ops: vec![genesis.encode()] }),
+        (
+            "hello",
+            Message::Hello {
+                versions: vec![1],
+                agent: "meshcore-rs/0.1".into(),
+            },
+        ),
+        (
+            "sync",
+            Message::Sync {
+                ws: wsid,
+                vv: vec![(ident(1).peer_id(), 7), (ident(2).peer_id(), 3)]
+                    .into_iter()
+                    .collect::<std::collections::BTreeMap<_, _>>()
+                    .into_iter()
+                    .collect(),
+            },
+        ),
+        (
+            "ops",
+            Message::Ops {
+                ws: wsid,
+                ops: vec![genesis.encode()],
+            },
+        ),
         ("synced", Message::Synced { ws: wsid }),
-        ("blob_get", Message::BlobGet { ws: wsid, hash: [7; 32] }),
-        ("blob_data", Message::BlobData { ws: wsid, hash: [7; 32], offset: 0, total: 3, data: vec![1, 2, 3] }),
-        ("blob_missing", Message::BlobMissing { ws: wsid, hash: [7; 32] }),
-        ("error", Message::error("not_member", Some(wsid), "peer is not a member")),
+        (
+            "blob_get",
+            Message::BlobGet {
+                ws: wsid,
+                hash: [7; 32],
+            },
+        ),
+        (
+            "blob_data",
+            Message::BlobData {
+                ws: wsid,
+                hash: [7; 32],
+                offset: 0,
+                total: 3,
+                data: vec![1, 2, 3],
+            },
+        ),
+        (
+            "blob_missing",
+            Message::BlobMissing {
+                ws: wsid,
+                hash: [7; 32],
+            },
+        ),
+        (
+            "error",
+            Message::error("not_member", Some(wsid), "peer is not a member"),
+        ),
         ("ping", Message::Ping { n: 42 }),
         ("pong", Message::Pong { n: 42 }),
     ];
     let proof_sig = ident(1).sign(domain::SIG_NOISE, &[9; 32]);
-    let ticket = Ticket { ws: wsid, peer: ident(1).peer_id(), addrs: vec!["tcp://127.0.0.1:7400".into(), "ws://127.0.0.1:7401".into()] };
-    let beacon = Beacon { peer: ident(1).peer_id(), port: 7400, tags: vec![wsid.lan_tag()] };
+    let ticket = Ticket {
+        ws: wsid,
+        peer: ident(1).peer_id(),
+        addrs: vec!["tcp://127.0.0.1:7400".into(), "ws://127.0.0.1:7401".into()],
+    };
+    let beacon = Beacon {
+        peer: ident(1).peer_id(),
+        port: 7400,
+        tags: vec![wsid.lan_tag()],
+    };
     write(
         "messages.json",
         json!({
