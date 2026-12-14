@@ -33,3 +33,10 @@ large history into a permanent reconnect loop; stream with a flow-control window
 Only the TS suite read `specifications/test-vectors/`; Rust only regenerated them. A semantics
 change (pending admission) broke the generator's own reverse-order replay and the TS conformance
 test, but nothing in Rust. `crates/meshcore-engine/tests/vectors.rs` now reads all files back.
+
+## A PR's author can never approve it (2026-12-14)
+Agent sessions push and open PRs with the owner's GitHub account, so the owner could not approve
+them. Fix: agents only push `claude/**` branches; the `bot-pr` workflow opens the PR as the separate
+`strikebotclaude` account. Agents then edit that PR's description and mark it ready, and never open
+PRs themselves. The bot's token must be a classic `repo`-scope token: fine-grained tokens can't
+target a repository owned by another user.
