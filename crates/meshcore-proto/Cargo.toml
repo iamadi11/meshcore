@@ -1,0 +1,20 @@
+[package]
+name = "meshcore-proto"
+description = "MeshCore wire protocol: canonical CBOR, message types, signatures, validation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ed25519-dalek.workspace = true
+blake3.workspace = true
+getrandom.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+zeroize.workspace = true

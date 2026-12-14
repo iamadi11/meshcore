@@ -1,0 +1,22 @@
+[package]
+name = "meshcore"
+description = "MeshCore embeddable peer-to-peer node"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+meshcore-proto.workspace = true
+meshcore-store.workspace = true
+meshcore-engine.workspace = true
+meshcore-net.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+getrandom.workspace = true

@@ -1,0 +1,14 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Include version/commit, OS, and exact steps." }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Expected behaviour }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs, description: "Remove keys and personal data.", render: text }

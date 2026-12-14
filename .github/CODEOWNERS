@@ -1,0 +1,5 @@
+# Placeholder owners: replace with real maintainers when the repository is published.
+*                         @meshcore/maintainers
+/specifications/          @meshcore/protocol
+/crates/meshcore-proto/   @meshcore/protocol
+/docs/security/           @meshcore/security

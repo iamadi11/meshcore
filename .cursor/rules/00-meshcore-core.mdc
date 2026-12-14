@@ -1,0 +1,7 @@
+---
+description: MeshCore engineering contract (always applied)
+alwaysApply: true
+---
+Follow `AGENTS.md` at the repository root — it is the single source of truth for rules shared
+with Claude Code. Start from `docs/agent-state/NEXT.md`; use `make context TASK="..."` for bounded
+context; never read the whole repository. Run `make verify` before proposing a merge.

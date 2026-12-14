@@ -1,0 +1,8 @@
+---
+description: Rust conventions for MeshCore crates
+globs: crates/**/*.rs
+alwaysApply: false
+---
+See `.claude/skills/rust-development/SKILL.md`. Key points: no `unsafe` outside `crates/meshcore-ffi`;
+no panics on peer input; limits from `meshcore_proto::limits`; proto/engine crates stay I/O-free;
+test with `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets -- -D warnings`.
