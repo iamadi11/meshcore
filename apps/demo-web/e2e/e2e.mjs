@@ -361,6 +361,42 @@ async function main() {
   await pb.locator('[data-testid=task-card][data-title="Offline task 📴"]').waitFor({ timeout: T });
   await until('B receives A’s offline description edit', async () => (await pb.getByTestId('task-description').inputValue()) === offlineText);
   ok('native peer restarted on the same data dir and port; A’s offline edits reached B');
+
+  // ---- (c) workspace created in a browser, shared through the native peer as relay
+  await pa.getByTestId('ws-name').fill('Side project');
+  await pa.getByTestId('ws-create').click();
+  await pa.getByTestId('role-badge').filter({ hasText: 'owner' }).waitFor({ timeout: T });
+  await pa.getByTestId('project-name').fill('Experiments');
+  await pa.getByTestId('project-create').click();
+  await pa.getByTestId('task-title-new').fill('Try relay tickets');
+  await pa.getByTestId('task-create').click();
+  await pa.getByTestId('nav-members').click();
+  // 1. Invite the native peer itself (it is not a member yet, so the ticket names this browser,
+  //    which the native peer is already connected to).
+  await pa.getByTestId('invite-peer').fill(ready.peer_id);
+  await pa.getByTestId('invite-role').selectOption('reader');
+  await pa.getByTestId('invite-submit').click();
+  const relayJoinTicket = await until('ticket for the native peer', async () => pa.getByTestId('invite-ticket').inputValue());
+  const { ws: ws2 } = await native.call('join', { ticket: relayJoinTicket });
+  await until('native peer synced the browser-created workspace', async () => {
+    const l = await native.call('workspaces');
+    return l.some((w) => w.ws === ws2 && w.name === 'Side project');
+  });
+  // 2. Invite B: the ticket now points at the relay (a connected member) and its address.
+  await pa.locator('tr[data-peer] td', { hasText: 'reader' }).first().waitFor({ timeout: T });
+  await pa.getByTestId('invite-peer').fill(peerB);
+  await pa.getByTestId('invite-role').selectOption('writer');
+  await pa.getByTestId('invite-submit').click();
+  const ticketB2 = await until('relay ticket for B', async () => {
+    const t = await pa.getByTestId('invite-ticket').inputValue();
+    return t !== relayJoinTicket ? t : null;
+  });
+  await pb.getByTestId('join-ticket').fill(ticketB2);
+  await pb.getByTestId('join-submit').click();
+  await pb.locator('[data-testid=ws-item]', { hasText: 'Side project' }).waitFor({ timeout: T });
+  await pb.getByTestId('role-badge').filter({ hasText: 'writer' }).waitFor({ timeout: T });
+  await pb.locator('[data-testid=task-card][data-title="Try relay tickets"]').waitFor({ timeout: T });
+  ok('workspace created in browser A reached browser B through the native relay (relay ticket)');
 }
 
 let code = 0;

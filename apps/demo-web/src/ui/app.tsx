@@ -249,7 +249,8 @@ export function App(props: { node: MeshNode; db: string }): preact.JSX.Element {
             </p>
           ) : (
             <Ctx.Provider value={wsCtx}>
-              <div class={route.task ? 'with-detail' : ''}>
+              {/* keyed by workspace: no form state or drafts leak between workspaces */}
+              <div key={wsCtx.ws} class={route.task ? 'with-detail' : ''}>
                 <section class="content" aria-label={VIEWS.find((v) => v.id === route.view)?.label ?? 'Search'}>
                   {route.view === 'board' && <Board />}
                   {route.view === 'list' && <TaskList />}
@@ -356,9 +357,9 @@ function Workspaces(props: { known: { ws: string; name: string | null; role: str
           e.preventDefault();
           const n = name.trim();
           if (!n) return;
+          setName('');
           void app.act('Creating workspace', async () => {
             const r = await app.node.createWorkspace(n);
-            setName('');
             app.nav({ ws: r.ws, view: 'board', project: null, task: null, page: null });
           }, `Workspace ${n} created`);
         }}
@@ -376,7 +377,7 @@ function Workspaces(props: { known: { ws: string; name: string | null; role: str
           if (!t) return;
           void app.act('Joining workspace', async () => {
             const r = await app.node.join(t);
-            setTicket('');
+            setTicket((cur) => (cur.trim() === t ? '' : cur));
             app.nav({ ws: r.ws, view: 'board', project: null, task: null, page: null });
           }, 'Joined: syncing from the inviting peer');
         }}
