@@ -220,3 +220,32 @@ test('CBOR decoder fuzz: random and mutated inputs fail cleanly', () => {
   assert.throws(() => decode(fromHex('990fff')), (e: Any) => e.reason === 'length');
   assert.throws(() => decode(fromHex('bb0020000000000000')), CborError);
 });
+
+test('strict verify is cofactorless: mixed-order keys do not verify (ed25519-dalek verify_strict parity)', async () => {
+  const { ed25519 } = await import('@noble/curves/ed25519.js');
+  const { sha512 } = await import('@noble/hashes/sha2.js');
+  const { bytesToNumberLE, numberToBytesLE } = await import('@noble/curves/utils.js');
+  const P = ed25519.Point;
+  const L = P.Fn.ORDER;
+  const T = P.fromBytes(fromHex('26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05'));
+  assert.ok(T.isSmallOrder() && !T.multiplyUnsafe(4n).is0(), 'T has order 8');
+  const a = 123456789n;
+  const A = P.BASE.multiply(a).add(T); // mixed-order public key
+  const Ab = A.toBytes();
+  let rejectedOnly = 0;
+  for (let i = 0; i < 16; i++) {
+    const msg = Uint8Array.of(i);
+    const dm = concat(new TextEncoder().encode('d'), msg);
+    const r = 1000n + BigInt(i);
+    const R = P.BASE.multiply(r).toBytes();
+    const k = P.Fn.create(bytesToNumberLE(sha512(concat(R, Ab, dm))));
+    const S = (r + k * a) % L;
+    const sig = concat(R, numberToBytesLE(S, 32));
+    const cofactored = ed25519.verify(sig, dm, Ab, { zip215: false });
+    assert.ok(cofactored, 'cofactored verification accepts');
+    const ours = verify(Ab, 'd', msg, sig);
+    assert.equal(ours, k % 8n === 0n, `cofactorless verdict for k mod 8 = ${k % 8n}`);
+    if (!ours) rejectedOnly++;
+  }
+  assert.ok(rejectedOnly > 0);
+});

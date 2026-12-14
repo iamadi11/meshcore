@@ -94,10 +94,9 @@ export function verify(peer: Uint8Array, domain: string, msg: Uint8Array, sig: U
     const s = bytesToNumberLE(sig.subarray(32, 64));
     if (s >= L) return false;
     const k = Point.Fn.create(bytesToNumberLE(sha512(concat(rBytes, peer, m))));
-    const SB = s === 0n ? Point.ZERO : Point.BASE.multiply(s);
-    if (!SB.equals(R.add(A.multiplyUnsafe(k)))) return false;
-    // Defence in depth: the library's own strict (non-ZIP215) check must agree.
-    return ed25519.verify(sig, m, peer, { zip215: false });
+    // All inputs are public, so variable-time multiplication is fine here.
+    const SB = Point.BASE.multiplyUnsafe(s);
+    return SB.equals(R.add(A.multiplyUnsafe(k)));
   } catch {
     return false;
   }
