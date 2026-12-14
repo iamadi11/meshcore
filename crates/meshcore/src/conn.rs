@@ -491,8 +491,19 @@ async fn stream_backlog(
                 return;
             };
             if w.role(&c.remote) < Role::Reader {
+                // Revoked while streaming (live forwarding was paused): still deliver the
+                // membership ops that target this peer so it learns of the change (spec §4.5).
+                let remote = c.remote;
+                let notice: Vec<Vec<u8>> = w
+                    .ops()
+                    .filter(|o| matches!(o.op.body, meshcore_proto::Body::Member { peer, .. } if peer == remote))
+                    .map(|o| o.encode())
+                    .collect();
                 let c = st.conns.get_mut(&id).expect("checked above");
                 c.streaming.remove(&ws);
+                for chunk in batches(&notice) {
+                    let _ = send(c, Message::Ops { ws, ops: chunk });
+                }
                 let _ = send(c, Message::error("not_member", Some(ws), "access revoked"));
                 return;
             }

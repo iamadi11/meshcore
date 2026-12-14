@@ -604,7 +604,9 @@ export class PeerConnection {
     // Pause live forwarding while streaming; the final step re-subscribes together with the
     // tail so live ops never overtake the backlog they depend on.
     this.#live.delete(ws);
-    void this.#streamBacklog(ws, vv).finally(() => this.#streaming.delete(ws));
+    void this.#streamBacklog(ws, vv)
+      .catch((e: unknown) => this.session.close(e instanceof Error ? e.message : 'internal error'))
+      .finally(() => this.#streaming.delete(ws));
   }
 
   /** Stream what the peer lacks with flow control, then subscribe it to live ops. */
@@ -615,6 +617,9 @@ export class PeerConnection {
       const rep = this.#host.replica(ws);
       if (!rep || this.session.closed) return;
       if (!this.#remoteIsReader(rep)) {
+        // Revoked while streaming (live forwarding was paused): still deliver the membership
+        // ops that target this peer so it learns of the change (spec §4.5).
+        this.sendOps(ws, rep.ops().filter((o) => o.op.body.t === 'member' && toHex(o.op.body.peer) === this.peer));
         this.sendError('not_member', ws, 'access revoked');
         return;
       }
