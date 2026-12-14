@@ -23,3 +23,7 @@ zeroize.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 serde_json.workspace = true
+
+# Browsers/wasm32-unknown-unknown have no OS RNG: use the Web Crypto backend.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
