@@ -1,0 +1,17 @@
+/target/
+**/node_modules/
+**/dist/
+*.db
+*.db-wal
+*.db-shm
+.meshcore/
+/tmp/
+.env
+.env.*
+*.key
+*.pem
+.claude/settings.local.json
+.DS_Store
+/benchmarks/results/
+/tests/**/out/
+/.context/
