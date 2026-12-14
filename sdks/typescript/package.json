@@ -1,0 +1,31 @@
+{
+  "name": "@meshcore/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent TypeScript implementation of the MeshCore protocol (browser + Node 22)",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/meshcore.js"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "7.0.2"
+  }
+}
