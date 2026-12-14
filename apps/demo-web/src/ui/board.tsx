@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { asJson, errorCode } from '../mesh.ts';
 import {
   COLL,
@@ -143,18 +143,20 @@ function NewTaskForm(props: { project: Project }): preact.JSX.Element {
       ctx.announce('Enter a task title');
       return;
     }
+    const text = title.trim();
+    setTitle(''); // clear now: text typed while the save runs must not be wiped afterwards
     const tasks = listTasks(ctx).filter((t) => t.project === props.project.id);
     const fields = {
       project: props.project.id,
-      title: title.trim(),
+      title: text,
       status: 'todo',
       priority: 'medium',
       order: orderAtEnd(tasks, 'todo'),
       created_at: Date.now(),
       assignee: '',
     };
-    const ok = await ctx.act('Creating task', () => ctx.node.put(ctx.ws, COLL.tasks, newId(), fields), `Task “${title.trim()}” created`);
-    if (ok) setTitle('');
+    const ok = await ctx.act('Creating task', () => ctx.node.put(ctx.ws, COLL.tasks, newId(), fields), `Task “${text}” created`);
+    if (!ok) setTitle((cur) => (cur === '' ? text : cur));
   };
   return (
     <form
@@ -354,8 +356,11 @@ export function TaskDetail(props: { id: string }): preact.JSX.Element {
   const ctx = useWs();
   const headRef = useRef<HTMLHeadingElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => {
-    headRef.current?.focus();
+  // Move focus to the panel heading when a task opens (synchronously after render, and never
+  // stealing focus the user already placed inside the panel).
+  useLayoutEffect(() => {
+    const h = headRef.current;
+    if (h && !h.closest('aside')?.contains(document.activeElement)) h.focus();
   }, [props.id]);
   const raw = ctx.node.get(ctx.ws, COLL.tasks, props.id);
   const close = (): void => ctx.nav({ task: null });
@@ -471,13 +476,15 @@ function Comments(props: { task: Task }): preact.JSX.Element {
     .filter((c) => c.task === props.task.id)
     .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
   const add = async (): Promise<void> => {
-    if (body.trim() === '') return;
+    const text = body.trim();
+    if (text === '') return;
+    setBody('');
     const ok = await ctx.act(
       'Adding comment',
-      () => ctx.node.put(ctx.ws, COLL.comments, newId(), { task: props.task.id, author: ctx.node.peerIdHex, created_at: Date.now(), body: body.trim() }),
+      () => ctx.node.put(ctx.ws, COLL.comments, newId(), { task: props.task.id, author: ctx.node.peerIdHex, created_at: Date.now(), body: text }),
       'Comment added',
     );
-    if (ok) setBody('');
+    if (!ok) setBody((cur) => (cur === '' ? text : cur));
   };
   return (
     <section aria-labelledby="comments-h" class="comments">

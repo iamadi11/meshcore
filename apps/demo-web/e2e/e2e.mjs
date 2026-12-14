@@ -194,9 +194,19 @@ async function main() {
   await pa.getByTestId('task-create').click();
   await pa.getByTestId('task-title-new').fill('Write release notes');
   await pa.getByTestId('task-create').click();
+  await pa.getByTestId('task-title-new').fill('Design review');
+  await pa.getByTestId('task-create').click();
   const cardB = pb.locator('[data-testid=task-card][data-title="Ship landing page"]');
   await cardB.waitFor({ timeout: T });
-  ok('task created by A appears on B’s board');
+  for (const t of ['Write release notes', 'Design review']) await pb.locator(`[data-testid=task-card][data-title="${t}"]`).waitFor({ timeout: T });
+  // A moves two tasks with the keyboard-accessible buttons (for a varied board).
+  await pa.locator('[data-testid=task-card][data-title="Write release notes"]').getByTestId('move-right').click();
+  await pa.locator('[data-testid=column-in_progress] [data-title="Write release notes"]').waitFor({ timeout: T });
+  for (let i = 0; i < 2; i++) {
+    await pa.locator('[data-testid=task-card][data-title="Design review"]').getByTestId('move-right').click();
+    await pa.locator(`[data-testid=column-${i === 0 ? 'in_progress' : 'review'}] [data-title="Design review"]`).waitFor({ timeout: T });
+  }
+  ok('three tasks created back-to-back by A appear on B’s board; A moved two with buttons');
 
   // B moves it: keyboard-accessible button (todo -> in progress), then drag-and-drop to done.
   await cardB.getByTestId('move-right').click();
