@@ -30,8 +30,10 @@ fills in the description and marks it ready; the owner reviews and approves.
 
 Owner setup (once):
 1. Settings → Collaborators: invite `strikebotclaude` with **Write** access (never admin); accept as the bot.
-2. As the bot, create a fine-grained token limited to this repository with **Contents** and
-   **Pull requests** read/write, and save it as the repository secret `BOT_PR_TOKEN`.
+2. As the bot, create a **classic** personal access token with only the `repo` scope and an expiry, and
+   save it as the repository secret `BOT_PR_TOKEN`. (A fine-grained token can only target repositories
+   owned by the bot or its organizations, not this one. The classic token reaches every repository the
+   bot can access; move this repository into an organization or use a GitHub App to narrow that.)
 3. Keep "Require approval of the most recent reviewable push" **off** on `dev`: commits are still
    pushed by the owner's account, so that rule would block the owner's approval again.
 

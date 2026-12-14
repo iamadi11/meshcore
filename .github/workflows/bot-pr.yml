@@ -1,8 +1,9 @@
 # Opens a pull request into dev as the strikebotclaude account whenever a claude/** branch is pushed.
 # Claude sessions push under the owner's account, and GitHub never lets a PR's author approve it, so the
 # PR must be authored by a separate identity for the owner to review and approve it.
-# Needs the repository secret BOT_PR_TOKEN: a fine-grained token of the bot account, limited to this
-# repository, with Contents and Pull requests read/write. See docs/operations/branch-protection.md.
+# Needs the repository secret BOT_PR_TOKEN: a classic personal access token of the bot account with only
+# the `repo` scope (a fine-grained token can't target another user's repository). See
+# docs/operations/branch-protection.md.
 # No third-party actions and no checkout: the job never runs code from the pushed branch.
 name: bot-pr
 on:
