@@ -106,3 +106,19 @@ test('a refused edit reverts the editor and reports the error', async () => {
   assert.equal(errors.length, 1);
   assert.equal((errors[0] as { code: string }).code, 'not_authorized');
 });
+
+test('busy state brackets queued work', async () => {
+  const b = new FakeBackend();
+  const ed = new FakeEditor();
+  const c = new CollabText(ed, b);
+  const states: boolean[] = [];
+  c.onBusyChange = (x) => states.push(x);
+  ed.type('ab');
+  c.input();
+  assert.equal(c.busy, true);
+  await c.idle();
+  await c.idle();
+  assert.equal(c.busy, false);
+  assert.deepEqual(states, [true, false]);
+  assert.equal(b.text, 'ab');
+});

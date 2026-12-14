@@ -392,7 +392,7 @@ export function TaskDetail(props: { id: string }): preact.JSX.Element {
           Close
         </button>
       </div>
-      <CommitInput label="Title" value={task.title} readOnly={!ctx.canWrite} testid="task-title" onCommit={(v) => put('Renaming task', { title: v })} />
+      <CommitInput key={task.id} label="Title" value={task.title} readOnly={!ctx.canWrite} testid="task-title" onCommit={(v) => put('Renaming task', { title: v })} />
       <div class="form-grid">
         <div class="field">
           <label for="task-status">Status</label>

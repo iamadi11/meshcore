@@ -5,6 +5,7 @@ import { App } from './ui/app.tsx';
 async function main(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) return;
+  root.textContent = ''; // drop the static loading placeholder
   const db = dbName();
   if (!(await acquireTabLock(db))) {
     render(

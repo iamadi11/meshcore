@@ -82,7 +82,7 @@ main:focus { outline: none; }
 .newtask label { margin: 0; }
 .newtask input { flex: 1; min-width: 12rem; }
 
-.board { display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr)); gap: 0.7rem; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 0.7rem; overflow-x: auto; }
 .column { background: #eceff4; border-radius: 8px; padding: 0.4rem; min-height: 8rem; border: 2px dashed transparent; }
 .column.dragover { border-color: var(--accent); background: #e2eafa; }
 .column h3 { margin: 0.2rem 0.3rem 0.5rem; display: flex; justify-content: space-between; }

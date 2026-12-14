@@ -33,7 +33,10 @@ export class CollabText {
   #composing = false;
   #pending = 0;
   #disposed = false;
+  #inflight = 0;
   onError: (e: unknown) => void = () => {};
+  /** True while edits are queued or being written to the SDK (and its store). */
+  onBusyChange: (busy: boolean) => void = () => {};
 
   constructor(el: EditorLike, backend: TextBackend) {
     this.#el = el;
@@ -61,6 +64,9 @@ export class CollabText {
   dispose(): void {
     this.#disposed = true;
   }
+  get busy(): boolean {
+    return this.#inflight > 0;
+  }
   /** Resolves once all scheduled syncs are done (tests, e2e). */
   idle(): Promise<void> {
     return this.#queue;
@@ -70,17 +76,19 @@ export class CollabText {
     // Coalesce: one queued sync picks up everything that happened before it runs.
     if (this.#pending > 0) return;
     this.#pending++;
+    if (this.#inflight++ === 0) this.onBusyChange(true);
     this.#queue = this.#queue.then(async () => {
       this.#pending--;
-      if (this.#disposed) return;
       try {
-        await this.#sync();
+        if (!this.#disposed) await this.#sync();
       } catch (e) {
         // Refused (e.g. not_authorized): fall back to the SDK's truth.
         const truth = this.#backend.read();
         this.#setEditor(truth);
         this.#base = truth;
         this.onError(e);
+      } finally {
+        if (--this.#inflight === 0) this.onBusyChange(false);
       }
     });
   }

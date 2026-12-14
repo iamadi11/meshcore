@@ -91,6 +91,7 @@ export function Pages(): preact.JSX.Element {
             </nav>
             <h2 id="page-title-h">{page.title}</h2>
             <CommitInput
+              key={page.id}
               label="Page title"
               value={page.title}
               readOnly={!ctx.canWrite}

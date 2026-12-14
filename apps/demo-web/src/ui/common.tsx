@@ -123,6 +123,14 @@ export function CopyButton(props: { text: string; label: string; testid?: string
   );
 }
 
+/** Editors with edits not yet written to the local store (guards against closing the tab mid-write). */
+const busyEditors = new Set<object>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (busyEditors.size > 0) e.preventDefault();
+  });
+}
+
 /** Collaborative textarea bound to an RGA text field (see src/collab.ts). */
 export function CollabEditor(props: {
   coll: string;
@@ -139,6 +147,7 @@ export function CollabEditor(props: {
   const ctrl = useRef<CollabText | null>(null);
   const inputId = useId();
   const noteId = useId();
+  const [busy, setBusy] = useState(false);
   const { node, ws } = ctx;
   const { coll, id, field, label } = props;
 
@@ -152,6 +161,14 @@ export function CollabEditor(props: {
       },
     });
     c.onError = (e) => ctxRef.current.reportError(e, `Editing ${label}`);
+    const token = {};
+    c.onBusyChange = (b) => {
+      el.dataset['sync'] = b ? 'pending' : 'idle';
+      if (b) busyEditors.add(token);
+      else busyEditors.delete(token);
+      setBusy(b);
+    };
+    el.dataset['sync'] = 'idle';
     ctrl.current = c;
     const off = node.on((ev) => {
       if ((ev.type === 'op' && ev.ws === ws && !ev.local) || (ev.type === 'synced' && ev.ws === ws)) c.remoteChanged();
@@ -159,6 +176,7 @@ export function CollabEditor(props: {
     return () => {
       off();
       c.dispose();
+      busyEditors.delete(token);
       ctrl.current = null;
     };
   }, [node, ws, coll, id, field, label]);
@@ -180,7 +198,7 @@ export function CollabEditor(props: {
       />
       <p id={noteId} class="hint">
         {ctx.canWrite
-          ? 'Collaborative: edits merge character by character with other peers, also offline.'
+          ? `${busy ? 'Saving…' : 'Saved locally.'} Collaborative: edits merge character by character with other peers, also offline.`
           : `Read-only: your role is “${ctx.role}”.`}
       </p>
     </div>
