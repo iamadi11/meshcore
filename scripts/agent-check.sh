@@ -25,5 +25,11 @@ if echo "$changed" | grep -q '^crates/meshcore-proto/src/'; then
 fi
 # 5. State files present.
 for f in docs/agent-state/{CURRENT,NEXT,PHASES,BLOCKERS,SESSION_LOG,DECISIONS}.md; do [ -f "$f" ] || err "missing $f"; done
+# 6. Rust formatting (fast; catches edits made after the last `cargo fmt`).
+if command -v cargo >/dev/null 2>&1; then
+  cargo fmt --all -- --check >/dev/null 2>&1 || err "cargo fmt --check fails (run: make fmt)"
+else
+  err "cargo not found: cannot check formatting"
+fi
 [ $fail -eq 0 ] && echo "agent-check: passed" || echo "agent-check: FAILED"
 exit $fail

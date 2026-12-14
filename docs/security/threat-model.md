@@ -29,11 +29,11 @@ dependency update, malicious attachment content, Sybil identities (keys are free
 | T-4 | Replay / duplication of ops | Ops are content-addressed and idempotent; `(author, seq)` uniqueness | Implemented. |
 | T-5 | Forged ops | Ed25519 strict verification over domain-separated bytes | Implemented. |
 | T-6 | Malformed messages / parser bugs | Deterministic CBOR subset, depth/length/size limits, no trailing data, property-based fuzzing | Implemented; fuzzing is proptest-based, not coverage-guided. |
-| T-7 | Resource exhaustion (DoS) | Bounded records (1 MiB), op size (256 KiB), batch sizes, pending-op cap, connection cap, handshake/idle timeouts, blob size cap | Partially: no per-peer rate limiting yet; a member can still flood valid ops. |
+| T-7 | Resource exhaustion (DoS) | Bounded records (1 MiB), op size (256 KiB), batch sizes; pending ops buffered only for current writers with per-author (2 000), total (10 000) and byte (64 MiB) quotas plus TTL eviction; backlog streamed with a ~2 MiB per-session window (one stream per workspace); connection cap (64), unauthenticated-handshake cap (64 per listener), handshake/idle timeouts, blob size cap | Partially: no per-peer rate limiting of valid ops; a writer can still flood valid ops; one writer can exhaust its own pending quota. |
 | T-8 | Unauthorised writes | Authorization in causal past (semantics §3.7) | Implemented. |
 | T-9 | Revoked member keeps writing (backdating) | Revocation-wins for concurrent data ops (semantics §5) | Implemented. Revoked members retain data they already have; no forward secrecy at rest. |
 | T-10 | Key compromise / equivocation | Equivocation detected and rejected; owner/admin can revoke | Partial: owner key cannot be rotated (workspace bound to owner key); no device recovery. |
-| T-11 | Sybil attacks | Workspaces are closed: only members can sync; discovery beacons are hints only | Sybils can still connect and consume handshakes; connection caps only. |
+| T-11 | Sybil attacks | Workspaces are closed: only members can sync; discovery beacons are hints only (dials deduped per peer and rate-capped); in-progress handshakes capped per listener | Sybils can still occupy handshake slots for up to the 10 s timeout (a handshake flood delays honest peers); no per-IP limits. |
 | T-12 | Non-members fetching workspace data | Sync and blob access require current role ≥ reader; sync offers only sent to believed members | Implemented. Workspace id knowledge alone is insufficient. |
 | T-13 | Malicious attachments | Blobs hash-verified; size-capped; never executed by the core | Apps must treat blob content as untrusted (demo renders as download, sanitised names). |
 | T-14 | Local data exposure | Identity key file mode 0600 (Unix); browser keys in IndexedDB | **No encryption at rest.** Rely on OS disk encryption. Browser storage is readable by same-origin scripts. |
@@ -42,7 +42,7 @@ dependency update, malicious attachment content, Sybil identities (keys are free
 | T-17 | Metadata leakage | No central server sees traffic; LAN tags reveal shared-workspace linkage on LAN; tickets reveal addresses | Documented; no onion routing / padding. |
 | T-18 | Browser boundary | Demo is a static origin; no `eval`; CSP in `index.html`; text rendered as text | Same-origin XSS would expose keys. |
 | T-19 | Clock manipulation to win LWW | HLC must exceed deps; far-future ops deferred | A writer can still win concurrent LWW races by inflating ts. Accepted: writers are trusted to edit. |
-| T-20 | Secrets in logs | No key material or op payloads logged; peer ids only | Enforced by review + hooks; not mechanically proven. |
+| T-20 | Secrets in logs | No key material or op payloads logged; peer ids and message *types* only (protocol errors no longer embed message contents) | Enforced by review + hooks; not mechanically proven. |
 
 ## Explicit non-guarantees
 No anonymity; no end-to-end encryption *at rest* or between members via untrusted relays (no relays

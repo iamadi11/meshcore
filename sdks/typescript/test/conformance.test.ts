@@ -121,7 +121,7 @@ test('ops.json invalid: decode must fail', () => {
   for (const c of v.invalid) assert.throws(() => decodeSignedOp(fromHex(c.signed_op)), c.name);
 });
 
-test('state.json: replay (reverse order) gives the canonical state; rejected_after ops fail', () => {
+test('state.json: replay (reverse order, re-offering transient refusals) gives the canonical state; rejected_after ops fail', () => {
   const v = load('state.json');
   assert.ok(v.scenarios.length > 0);
   for (const sc of v.scenarios) {
@@ -129,7 +129,21 @@ test('state.json: replay (reverse order) gives the canonical state; rejected_aft
     const genesis = ops.find((o) => o.op.body.t === 'genesis');
     assert.ok(genesis, sc.name);
     const ws = new Workspace(genesis.op.ws);
-    for (const o of [...ops].reverse()) ws.ingest(o, sc.now_ms);
+    // Re-offer transiently refused ops until no progress (semantics §2 rule 3).
+    let queue = [...ops].reverse();
+    while (queue.length > 0) {
+      const refused = queue.filter((o) => {
+        try {
+          ws.ingest(o, sc.now_ms);
+          return false;
+        } catch (e) {
+          if (e instanceof IngestError && e.transient) return true;
+          throw e;
+        }
+      });
+      if (refused.length === queue.length) break;
+      queue = refused;
+    }
     assert.equal(ws.size, ops.length, `${sc.name}: all ops applied`);
     assert.equal(ws.pendingSize, 0);
     assert.deepEqual(ws.canonicalState(), sc.expected_state, sc.name);

@@ -38,7 +38,7 @@ dangling references at read time.
 | Append-only files | rejected: re-implements transactions/indexes |
 | IndexedDB | **browser choice** for the TS SDK |
 | OPFS (+ sqlite-wasm) | future: faster, but adds wasm SQLite; persistence still evictable unless `navigator.storage.persist()` granted |
-Content-addressed blobs (BLAKE3) on disk / IndexedDB; snapshots are caches.
+Content-addressed blobs (BLAKE3) on disk / IndexedDB. Snapshots (state caches) are future work.
 
 ## Protocol encoding
 CBOR with a deterministic subset (MDCBOR) + CDDL schema + JSON/hex test vectors (ADR-0005).

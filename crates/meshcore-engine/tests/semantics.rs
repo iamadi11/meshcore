@@ -2,7 +2,7 @@
 //! Semantics tests (specifications/protocol/semantics.md) including convergence properties.
 use meshcore_engine::{IngestError, Ingested, Workspace};
 use meshcore_proto::cbor;
-use meshcore_proto::{Body, Identity, Op, PeerId, Role, SignedOp, Value, WorkspaceId};
+use meshcore_proto::{Body, Identity, Op, OpId, PeerId, Role, SignedOp, Value, WorkspaceId};
 use proptest::prelude::*;
 use std::sync::Arc;
 
@@ -267,6 +267,78 @@ fn security_equivocation_and_chain_rules() {
     );
 }
 
+/// An op with a dependency that does not exist, signed by `id` (its deps can never arrive).
+fn orphan(id: &Identity, ws: WorkspaceId, seq: u64, salt: u64) -> SignedOp {
+    let mut dep = [0xEE; 32];
+    dep[..8].copy_from_slice(&salt.to_be_bytes());
+    let op = Op {
+        ws,
+        author: id.peer_id(),
+        seq,
+        deps: vec![OpId(dep)],
+        ts: (NOW + 5) * 1024,
+        body: Body::RecPut {
+            coll: "x".into(),
+            id: "y".into(),
+            fields: vec![("k".into(), Value::Int(1))],
+        },
+    };
+    SignedOp::sign(id, op).unwrap()
+}
+
+#[test]
+fn security_pending_buffer_cannot_be_flooded() {
+    let mut a = genesis_peer(1);
+    let ws = a.ws.id();
+    let w = Identity::from_secret(&[9; 32]);
+    a.member(w.peer_id(), Role::Writer).unwrap();
+    let mut b = Peer::new(2, ws);
+    b.recv_all(&a);
+    // 1. Throwaway identities (not members) with fabricated deps are never buffered.
+    for i in 0..3_000u64 {
+        let junk = Identity::from_secret(&{
+            let mut k = [7u8; 32];
+            k[..8].copy_from_slice(&i.to_be_bytes());
+            k
+        });
+        assert_eq!(
+            b.ws.ingest(orphan(&junk, ws, 1, i), NOW),
+            Err(IngestError::NotPendable)
+        );
+    }
+    assert_eq!(b.ws.pending_len(), 0);
+    // 2. A misbehaving writer is capped by its own per-author quota ...
+    let mut capped = false;
+    for i in 0..(meshcore_engine::MAX_PENDING_PER_AUTHOR as u64 + 10) {
+        match b.ws.ingest(orphan(&w, ws, 2 + i, i), NOW) {
+            Ok(Ingested::Pending) => {}
+            Err(IngestError::PendingFull) => capped = true,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    assert!(capped);
+    assert_eq!(b.ws.pending_len(), meshcore_engine::MAX_PENDING_PER_AUTHOR);
+    // 3. ... so honest out-of-order ops from other members are still buffered and applied.
+    let p1 = a.put("t", "1", "v", Value::Int(1)).unwrap();
+    let p2 = a.put("t", "1", "v", Value::Int(2)).unwrap();
+    assert_eq!(b.ws.ingest((*p2).clone(), NOW + 10), Ok(Ingested::Pending));
+    match b.ws.ingest((*p1).clone(), NOW + 10).unwrap() {
+        Ingested::Applied(v) => assert_eq!(v.len(), 2),
+        other => panic!("expected both applied, got {other:?}"),
+    }
+    // 4. Orphans whose deps never arrive expire under pressure after the TTL.
+    let later = NOW + meshcore_engine::PENDING_TTL_MS + 1;
+    assert!(matches!(
+        b.ws.ingest(orphan(&w, ws, 5_000, 1), later),
+        Ok(Ingested::Pending)
+    ));
+    assert_eq!(
+        b.ws.pending_len(),
+        1,
+        "expired orphans evicted, new one buffered"
+    );
+}
+
 #[test]
 fn remove_wins_delete() {
     let mut o = genesis_peer(1);
@@ -510,9 +582,22 @@ proptest! {
             x ^= x << 13; x ^= x >> 7; x ^= x << 17;
             order.swap(i, (x % (i as u64 + 1)) as usize);
         }
+        // Ops refused with a transient error (e.g. missing deps from a not-yet-known writer) are
+        // re-offered in later rounds, as the next sync would; anything else is a failure.
         let mut fresh = Workspace::new(ws);
-        for o in order {
-            fresh.ingest((*o).clone(), NOW + 10_000).unwrap();
+        let mut round = 0;
+        while !order.is_empty() {
+            round += 1;
+            prop_assert!(round <= ops.len() + 2, "no progress re-offering refused ops");
+            let mut refused = vec![];
+            for o in order {
+                match fresh.ingest((*o).clone(), NOW + 10_000) {
+                    Ok(_) => {}
+                    Err(e) if e.is_transient() => refused.push(o),
+                    Err(e) => prop_assert!(false, "unexpected rejection: {e}"),
+                }
+            }
+            order = refused;
         }
         prop_assert_eq!(fresh.pending_len(), 0);
         prop_assert_eq!(fresh.len(), ops.len());

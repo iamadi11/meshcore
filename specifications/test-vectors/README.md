@@ -9,7 +9,7 @@ implementation must pass all of them.
 | `cbor.json` | MDCBOR encode/decode of valid values; rejection of invalid encodings |
 | `crypto.json` | seed → PeerId, Ed25519 signatures (deterministic), workspace id, LAN tag, blob hash |
 | `ops.json` | signed-op decode/re-encode, OpId derivation, rejection of malformed/forged ops |
-| `state.json` | replaying op sets (in reverse order) yields the canonical state; listed ops are then rejected with the named error |
+| `state.json` | replaying op sets in reverse order, re-offering ops refused with a transient error (`NotPendable`, `PendingFull`, `Deferred`) until no progress (semantics §2 rule 3), yields the canonical state; listed ops are then rejected with the named error |
 | `messages.json` | session messages, identity proof, ticket, beacon encodings; unknown message types ignored |
 
 Typed value JSON (cbor.json, ops.json): `{"int":n}`, `{"bytes":hex}`, `{"text":s}`, `{"array":[...]}`,

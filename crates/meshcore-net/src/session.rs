@@ -201,7 +201,13 @@ async fn establish(
             .await?;
         let (versions, ragent) = match reader.recv().await? {
             Message::Hello { versions, agent } => (versions, agent),
-            other => return Err(NetError::Protocol(format!("expected hello, got {other:?}"))),
+            // Only the message type is reported: payloads may be large or sensitive (T-20).
+            other => {
+                let kind = std::mem::discriminant(&other);
+                return Err(NetError::Protocol(format!(
+                    "expected hello, got another message type ({kind:?})"
+                )));
+            }
         };
         let version = VERSIONS
             .iter()

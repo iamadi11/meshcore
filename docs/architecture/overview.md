@@ -15,7 +15,7 @@ support · embeddable · open source. Optional connectivity helpers must never b
  ├──────────────┬──────────────────────┬─────────────────────────┤
  │ engine       │ store                │ net                     │
  │ ingest rules │ SQLite op log        │ Noise XX over TCP / WS  │
- │ ACL, CRDTs   │ blobs, snapshots     │ sync sessions, LAN beacons│
+ │ ACL, CRDTs   │ blobs, peers, kv     │ sync sessions, LAN beacons│
  ├──────────────┴──────────────────────┴─────────────────────────┤
  │ proto: MDCBOR codec, op/message types, signatures, limits     │
  └───────────────────────────────────────────────────────────────┘

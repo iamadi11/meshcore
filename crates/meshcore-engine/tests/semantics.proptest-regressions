@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d91a6ab4369bdfec49ac7c2403dafaf82fcf4ff9c357ec3300b4cb61dc5e901d # shrinks to actions = [Put { peer: 0, rec: 0, field: 0, val: 0 }], seed = 134163647481564190

@@ -7,8 +7,8 @@
 - **Multi-device users:** each device is a separate peer identity; there is no "user" grouping yet.
 - **Revocation:** cannot retract data already replicated; concurrent offline edits by a revoked writer
   are discarded (semantics §5).
-- **History compaction:** op logs grow forever; new members download full history. Snapshots only
-  speed up local startup.
+- **History compaction:** op logs grow forever; new members download full history. There are no
+  snapshots yet: startup replays the whole local log.
 - **Scale:** materialisation is recomputed when membership changes; tested for workspaces of
   ~10⁴–10⁵ ops (see `benchmarks/BASELINE.md`), not millions.
 - **Rate limiting:** connection and size limits only; no per-peer throughput quotas.

@@ -18,3 +18,18 @@ received, so a link that resets before one record completes makes **zero** progr
 Fix: cap `ops` records at ~32 KiB (`conn::batches`), so every reconnect ingests something and
 the per-author version vector advances. Lesson: progress-per-session must be bounded below
 by the smallest realistic connection lifetime, not by message-count limits.
+
+## A bounded buffer is not a mitigation if anyone can fill it (2026-12-14)
+
+Independent review reproduced that a mere reader could fill the 10 000-op pending buffer with
+validly signed ops from throwaway keys referencing fake deps, after which every honest
+out-of-order op was refused until restart. Caps must be paired with *admission* (only current
+writers), *partitioning* (per-author quota) and *expiry* (TTL), and refusals must be transient
+with a recovery path (re-`sync`). Same review: queuing a whole backlog with `try_send` turns a
+large history into a permanent reconnect loop; stream with a flow-control window instead.
+
+## Conformance vectors must be read back by every implementation (2026-12-14)
+
+Only the TS suite read `specifications/test-vectors/`; Rust only regenerated them. A semantics
+change (pending admission) broke the generator's own reverse-order replay and the TS conformance
+test, but nothing in Rust. `crates/meshcore-engine/tests/vectors.rs` now reads all files back.

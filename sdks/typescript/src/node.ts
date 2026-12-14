@@ -748,6 +748,7 @@ export class MeshNode implements SyncHost {
     const rep = this.#replicas.get(ws);
     if (!rep) return;
     const applied: SignedOp[] = [];
+    let incomplete = false; // ops we could not apply yet: ask this peer again shortly
     for (const b of ops) {
       let s: SignedOp;
       try {
@@ -761,13 +762,19 @@ export class MeshNode implements SyncHost {
       try {
         const r = rep.ingest(s, this.#now());
         if (r.status === 'applied') applied.push(...r.ops);
+        else if (r.status === 'pending') incomplete = true;
       } catch (e) {
         if (!(e instanceof IngestError)) throw e;
+        if (e.transient) {
+          incomplete = true;
+          continue;
+        }
         conn.sendError(e.code, ws, e.kind);
         this.#emit({ type: 'rejected', ws, peer: conn.peer, error: e.kind });
       }
     }
     await this.#afterApplied(ws, applied, conn, null);
+    if (incomplete) conn.scheduleResync(ws);
   }
 
   blob(ws: string, hash: string): Promise<Uint8Array | null> {

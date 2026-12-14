@@ -18,8 +18,9 @@ decoders MUST accept only, this subset; anything else is a decode error.
 5. Map keys MUST be text strings, unique, and sorted by bytewise lexicographic order of their
    encoded form (RFC 8949 §4.2.1 core deterministic ordering).
 6. Text strings MUST be valid UTF-8.
-7. Nesting depth MUST NOT exceed 16; arrays/maps MUST NOT exceed 4096 entries; a decoded item
-   MUST consume the whole input (no trailing bytes).
+7. Nesting depth MUST NOT exceed 16, where depth counts enclosing arrays/maps (a scalar has
+   depth 0, `[1]` depth 1, so 16 nested arrays are allowed and 17 are not); arrays/maps MUST NOT
+   exceed 4096 entries; a decoded item MUST consume the whole input (no trailing bytes).
 
 Consequence: every value has exactly one encoding, so hashes and signatures are reproducible
 across languages.
@@ -71,7 +72,8 @@ signed_op = { "op": bstr (op_bytes), "sig": bstr .size 64 }
 - `coll`: tstr 1..=64 bytes; `id`: tstr 1..=128 bytes; `field`/`fname`: tstr 1..=64 bytes not starting with `_`.
 - `char_id = [OpId, idx]`: character `idx` (0-based, counted in Unicode scalar values) of the
   `text` of `text.ins` op `OpId`.
-- `value = null / bool / int / tstr / bstr / [* value] / { * tstr => value }`, nesting ≤ 8.
+- `value = null / bool / int / tstr / bstr / [* value] / { * tstr => value }`, nesting ≤ 8
+  (depth counted as in §1 rule 7).
 - Encoded `signed_op` MUST NOT exceed 262144 bytes.
 
 ## 4. Transport and session
@@ -110,12 +112,12 @@ messages with an unknown `"t"` (forward compatibility); they MUST reject malform
 |---|---|---|
 | `hello` | `versions: [+ uint]`, `agent: tstr (≤64 B)` | first message in each direction |
 | `sync` | `ws`, `vv: [* [PeerId, uint]]` (sorted by PeerId, ≤ 4096) | "I want ws; here is what I have" |
-| `ops` | `ws`, `ops: [1*256 bstr]` (each an encoded `signed_op`) | ops in causal order |
+| `ops` | `ws`, `ops: [1*256 bstr]` (each an encoded `signed_op`); the encoded message MUST fit one record (§4.3), so senders split batches by size as well as count (small batches, e.g. ≤ 32 KiB, are RECOMMENDED so progress survives unstable links) | ops in causal order |
 | `synced` | `ws` | sender has sent its whole backlog for ws; further ops are live |
 | `blob.get` | `ws`, `hash: bstr .size 32` | request blob |
 | `blob.data` | `ws`, `hash`, `offset: uint`, `total: uint`, `data: bstr (≤ 262144 B)` | blob chunk |
 | `blob.missing` | `ws`, `hash` | sender does not have the blob |
-| `error` | `code: tstr`, `ws?: WorkspaceId`, `msg: tstr (≤ 256 B)` | error report |
+| `error` | `code: tstr (≤ 64 B)`, `ws?: WorkspaceId`, `msg: tstr (≤ 256 B)` | error report |
 | `ping` / `pong` | `n: uint` | keepalive |
 
 Error codes: `unsupported_version`, `not_member`, `unknown_workspace`, `bad_message`,
@@ -130,9 +132,19 @@ Error codes: `unsupported_version`, `not_member`, `unknown_workspace`, `bad_mess
    least `reader` (or owner), it sends every op the sender lacks per `vv` in local storage order
    (a topological order), in `ops` batches, then `synced{ws}`, then forwards new ops live. If it has
    not yet sent its own `sync` for ws it sends one. Non-members get `error not_member`; unknown ws
-   gets `error unknown_workspace`.
+   gets `error unknown_workspace`. A side that is itself still joining ws (it lacks the genesis)
+   does not serve; it sends its own `sync` if the remote is its inviter and MAY answer the
+   remote's `sync` once it holds ws. A side SHOULD stream a large backlog with flow control and
+   MAY ignore a `sync` for ws that arrives while a backlog for ws is still being sent on that
+   session.
+   Live forwarding goes only to sessions whose remote is currently at least `reader`; a remote
+   whose role dropped below `reader` receives only `member` ops that target it (so it learns of
+   its revocation) and nothing else for ws.
 4. Received ops are validated and ingested (semantics §3); invalid ops produce `error invalid_op`
    and MAY lower the sender's reputation; the connection MAY be closed after repeated failures.
+   Ops refused for a transient reason (missing dependencies not buffered, buffer full, deferred:
+   semantics §2 rule 3) are not invalid: the receiver sends `sync{ws, vv}` again to that peer
+   after a short delay (RECOMMENDED 1 s) so they are offered again.
 5. Keepalive: `ping` every 20 s of silence; close after 60 s without any record.
 6. Reconnection is a fresh session; idempotent ingest makes resumption via `sync` safe.
 
@@ -144,7 +156,8 @@ reassembled bytes before storing and MUST enforce its own maximum blob size (def
 
 ## 5. Invitation tickets
 `ticket = "mc1:" ‖ base64url_nopad(MDCBOR({ "ws": WorkspaceId, "peer": PeerId, "addrs": [* tstr] }))`
-with addresses such as `tcp://192.0.2.1:7400` or `ws://127.0.0.1:7401`. A ticket is **not** a
+with addresses such as `tcp://192.0.2.1:7400` or `ws://127.0.0.1:7401`. Limits: the text after
+`mc1:` ≤ 4096 characters, ≤ 16 addresses, each ≤ 256 bytes. A ticket is **not** a
 credential: the invitee's PeerId must already have been granted a role by a `member` op. Tickets
 reveal the workspace id and the inviter's addresses; share them over a trusted channel.
 

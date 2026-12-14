@@ -25,8 +25,16 @@ past, so every honest peer reaches the same verdict.
 
 1. Structure, sizes and encoding per the wire spec; signature verifies under `author`.
 2. `ws` equals the workspace being ingested.
-3. All `deps` are known valid ops (otherwise the op is *pending*, not invalid; implementations
-   buffer a bounded number of pending ops).
+3. All `deps` are known valid ops (otherwise the op is *pending*, not invalid). Pending ops are
+   a local resource, so buffering is a local policy with these requirements:
+   - Buffer only ops whose author is a writer (or higher) in the receiver's current state.
+     Others are refused with the transient error `NotPendable`.
+   - Bound the buffer per author and in total (count and bytes); when full, refuse with the
+     transient error `PendingFull`. Entries may expire after a TTL under pressure.
+   - Transient refusals (`NotPendable`, `PendingFull`, `Deferred`) are not verdicts on the op:
+     the receiver re-requests `sync` from the sender, and a later sync offers the op again.
+   Conformance: replaying an op set in any order and re-offering transiently refused ops until
+   no further progress yields the same state (`specifications/test-vectors/state.json`).
 4. Author chain rule (§2) and uniqueness of `(author, seq)` (duplicates of the same OpId are no-ops).
 5. `ts > ts(d)` for every `d ∈ deps`.
 6. Genesis: body `genesis` ⇔ `seq = 1`, `deps = []`, and `ws = H("meshcore/ws/v1" ‖ author ‖ nonce)`.

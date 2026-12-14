@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toHex } from '../src/bytes.ts';
 import { Identity, randomBytes, workspaceId } from '../src/crypto.ts';
-import { IngestError, MAX_PENDING, Workspace } from '../src/engine.ts';
+import { IngestError, MAX_PENDING_PER_AUTHOR, PENDING_TTL_MS, Workspace } from '../src/engine.ts';
 import { canonicalJson } from '../src/json.ts';
 import { signOp, type AssignableRole, type Body, type SignedOp } from '../src/proto.ts';
 import { prng, seed } from './helpers.ts';
@@ -262,8 +262,23 @@ test('randomized convergence: random actions/syncs, then shuffled+duplicated del
     const j = Math.floor(rnd() * (i + 1));
     [deliveries[i], deliveries[j]] = [deliveries[j]!, deliveries[i]!];
   }
+  // Ops refused with a transient error (missing deps from a not-yet-known writer) are re-offered
+  // in later rounds, as the next sync would; any other rejection fails the test.
   const fresh = new Workspace(o!.ws.ws);
-  for (const d of deliveries) fresh.ingest(d, T0 + 1e9);
+  let queue = deliveries;
+  for (let round = 0; queue.length > 0; round++) {
+    assert.ok(round <= all.length + 2, 'no progress re-offering refused ops');
+    const refused: SignedOp[] = [];
+    for (const d of queue) {
+      try {
+        fresh.ingest(d, T0 + 1e9);
+      } catch (e) {
+        if (!(e instanceof IngestError) || !e.transient) throw e;
+        refused.push(d);
+      }
+    }
+    queue = refused;
+  }
   assert.equal(fresh.size, all.length);
   assert.equal(fresh.pendingSize, 0);
   assert.equal(canonicalJson(fresh.canonicalState()), states[0]);
@@ -278,20 +293,53 @@ test('genesis rules and far-future deferral', () => {
   // A second genesis for the same ws (same nonce) is a duplicate; a non-genesis op on an empty replica fails.
   const empty = new Workspace(a!.ws.ws);
   const op = a!.do(put('r', { v: 1 }));
-  assert.equal(empty.ingest(op, T0).status, 'pending');
+  // Not buffered: on an empty replica nobody is a known writer yet (re-offered by sync later).
+  assert.equal(kindOf(() => empty.ingest(op, T0)), 'NotPendable');
   const far = signOp(a!.id, a!.ws.prepare(a!.id.peerId, put('r', { v: 2 }), T0 + 2 * 86_400_000));
   assert.equal(kindOf(() => a!.ws.ingest(far, T0)), 'Deferred');
   assert.equal(a!.ws.ingest(far, T0 + 2 * 86_400_000).status, 'applied');
 });
 
-test('pending buffer is bounded', () => {
-  const [a] = setup(1);
-  const ws = new Workspace(a!.ws.ws);
-  const op = a!.do(put('r', { v: 1 }));
-  // Distinct fake ids referencing a missing dep (ingest trusts decode for ids/signatures).
-  for (let i = 0; i < MAX_PENDING; i++) {
-    assert.equal(ws.ingest({ ...op, idHex: i.toString(16).padStart(64, '0') }, T0).status, 'pending');
+test('security: pending buffer cannot be flooded', () => {
+  const [a, w] = setup(2);
+  a!.do(member(w!, 'writer'));
+  const b = new Workspace(a!.ws.ws);
+  for (const o of a!.ws.ops()) b.ingest(o, T0 + 10);
+  const orphan = (id: Identity, seq: number, salt: number): SignedOp => {
+    const dep = new Uint8Array(32).fill(0xee);
+    new DataView(dep.buffer).setUint32(0, salt);
+    return signOp(id, { ws: a!.ws.ws, author: id.peerId, seq, deps: [dep], ts: (T0 + 5) * 1024, body: put('y', { k: 1 }) });
+  };
+  // 1. Throwaway identities with fabricated deps are never buffered.
+  for (let i = 0; i < 300; i++) {
+    const js = new Uint8Array(32).fill(0x5a);
+    new DataView(js.buffer).setUint32(0, i);
+    const junk = new Identity(js);
+    assert.equal(kindOf(() => b.ingest(orphan(junk, 1, i), T0)), 'NotPendable');
   }
-  assert.equal(kindOf(() => ws.ingest({ ...op, idHex: 'f'.repeat(64) }, T0)), 'PendingFull');
+  assert.equal(b.pendingSize, 0);
+  // 2. A misbehaving writer is capped by its per-author quota ...
+  let capped = false;
+  for (let i = 0; i < MAX_PENDING_PER_AUTHOR + 5; i++) {
+    try {
+      assert.equal(b.ingest(orphan(w!.id, 2 + i, i), T0).status, 'pending');
+    } catch (e) {
+      assert.ok(e instanceof IngestError && e.kind === 'PendingFull');
+      capped = true;
+    }
+  }
+  assert.ok(capped);
+  assert.equal(b.pendingSize, MAX_PENDING_PER_AUTHOR);
+  // 3. ... so honest out-of-order ops from other members are still buffered and applied.
+  const p1 = a!.do(put('r', { v: 1 }));
+  const p2 = a!.do(put('r', { v: 2 }));
+  assert.equal(b.ingest(p2, T0 + 10).status, 'pending');
+  const r = b.ingest(p1, T0 + 10);
+  assert.ok(r.status === 'applied' && r.ops.length === 2);
+  // 4. Orphans whose deps never arrive expire under pressure after the TTL.
+  assert.equal(b.ingest(orphan(w!.id, 9000, 1), T0 + PENDING_TTL_MS + 1).status, 'pending');
+  assert.equal(b.pendingSize, 1);
   assert.equal(new IngestError('PendingFull').code, 'rate_limited');
+  assert.equal(new IngestError('NotPendable').transient, true);
+  assert.equal(new IngestError('Unauthorized').transient, false);
 });

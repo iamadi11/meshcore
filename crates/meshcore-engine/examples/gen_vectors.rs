@@ -120,10 +120,18 @@ fn scenario(
     ws: WorkspaceId,
     rejected: Vec<(SignedOp, &str)>,
 ) -> J {
-    // Reverse delivery order to exercise pending buffering in consumers.
+    // Reverse delivery order to exercise pending buffering in consumers; transiently refused
+    // ops are re-offered until no progress (semantics §2 rule 3).
     let mut fresh = Workspace::new(ws);
-    for o in ops.iter().rev() {
-        fresh.ingest((**o).clone(), NOW + 1_000_000).unwrap();
+    let mut queue: Vec<Arc<SignedOp>> = ops.iter().rev().cloned().collect();
+    while !queue.is_empty() {
+        let before = queue.len();
+        queue.retain(|o| match fresh.ingest((**o).clone(), NOW + 1_000_000) {
+            Ok(_) => false,
+            Err(e) if e.is_transient() => true,
+            Err(e) => panic!("valid scenario op rejected: {e}"),
+        });
+        assert!(queue.len() < before, "no progress replaying scenario");
     }
     assert_eq!(fresh.pending_len(), 0);
     let st = state_json(&fresh.canonical_state());

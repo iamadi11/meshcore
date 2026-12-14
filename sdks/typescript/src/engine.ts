@@ -11,6 +11,7 @@ import { sortedObject, type Json } from './json.ts';
 import {
   isDataBody,
   LIMITS,
+  encodeSignedOp,
   roleRank,
   type Body,
   type DelRange,
@@ -23,6 +24,18 @@ import { compareKeys, orderKey, State, type CharRef } from './state.ts';
 
 /** Maximum number of ops buffered while waiting for missing deps. */
 export const MAX_PENDING = 10_000;
+/** Maximum buffered ops per author (one misbehaving writer cannot fill the buffer). */
+export const MAX_PENDING_PER_AUTHOR = 2_000;
+/** Maximum total encoded bytes of buffered ops. */
+export const MAX_PENDING_BYTES = 64 * 1024 * 1024;
+/** Buffered ops older than this are evicted under pressure (re-offered by a later sync). */
+export const PENDING_TTL_MS = 10 * 60 * 1000;
+
+interface PendingOp {
+  op: SignedOp;
+  at: number;
+  bytes: number;
+}
 
 export type IngestErrorKind =
   | 'WrongWorkspace'
@@ -33,7 +46,8 @@ export type IngestErrorKind =
   | 'Unauthorized'
   | 'BadTextRef'
   | 'Deferred'
-  | 'PendingFull';
+  | 'PendingFull'
+  | 'NotPendable';
 
 /** Why an op was rejected. All kinds except `Deferred`/`PendingFull` are permanent. */
 export class IngestError extends Error {
@@ -45,7 +59,11 @@ export class IngestError extends Error {
   }
   /** Wire error code (protocol §4.4). */
   get code(): 'invalid_op' | 'rate_limited' {
-    return this.kind === 'PendingFull' || this.kind === 'Deferred' ? 'rate_limited' : 'invalid_op';
+    return this.transient ? 'rate_limited' : 'invalid_op';
+  }
+  /** Not judged invalid: the op may be accepted when offered again later. */
+  get transient(): boolean {
+    return this.kind === 'PendingFull' || this.kind === 'Deferred' || this.kind === 'NotPendable';
   }
 }
 
@@ -80,7 +98,9 @@ export class Workspace {
   readonly #vv: Vv = new Map();
   readonly #heads = new Set<string>();
   #maxTs = 0;
-  readonly #pending = new Map<string, SignedOp>();
+  readonly #pending = new Map<string, PendingOp>();
+  #pendingBytes = 0;
+  readonly #pendingByAuthor = new Map<string, number>();
   /** Missing dep → pending ops waiting for it. */
   readonly #waiting = new Map<string, Set<string>>();
   #state = new State();
@@ -138,8 +158,22 @@ export class Workspace {
     if (r === 'duplicate') return { status: 'duplicate' };
     if (r === 'missing') {
       if (this.#pending.has(op.idHex)) return { status: 'pending' };
-      if (this.#pending.size >= MAX_PENDING) throw new IngestError('PendingFull');
-      this.#pending.set(op.idHex, op);
+      // Buffer only ops by current writers, within quotas (threat model T-7): throwaway
+      // identities cannot fill the buffer. Refused ops are re-offered by a later sync.
+      const author = toHex(op.op.author);
+      if (roleRank(this.role(author)) < roleRank('writer')) throw new IngestError('NotPendable');
+      const bytes = encodeSignedOp(op).length;
+      const over = (): boolean =>
+        this.#pending.size >= MAX_PENDING ||
+        this.#pendingBytes + bytes > MAX_PENDING_BYTES ||
+        (this.#pendingByAuthor.get(author) ?? 0) >= MAX_PENDING_PER_AUTHOR;
+      if (over()) {
+        this.#evictExpired(nowMs);
+        if (over()) throw new IngestError('PendingFull');
+      }
+      this.#pending.set(op.idHex, { op, at: nowMs, bytes });
+      this.#pendingBytes += bytes;
+      this.#pendingByAuthor.set(author, (this.#pendingByAuthor.get(author) ?? 0) + 1);
       for (const d of op.op.deps) {
         const dh = toHex(d);
         if (this.#entries.has(dh)) continue;
@@ -152,10 +186,35 @@ export class Workspace {
       }
       return { status: 'pending' };
     }
-    this.#pending.delete(op.idHex);
+    this.#unbuffer(op.idHex);
     const applied = [op];
     this.#drainPending(applied, nowMs);
     return { status: 'applied', ops: applied };
+  }
+
+  #unbuffer(id: string): SignedOp | undefined {
+    const p = this.#pending.get(id);
+    if (!p) return undefined;
+    this.#pending.delete(id);
+    this.#pendingBytes -= p.bytes;
+    const author = toHex(p.op.op.author);
+    const n = (this.#pendingByAuthor.get(author) ?? 1) - 1;
+    if (n <= 0) this.#pendingByAuthor.delete(author);
+    else this.#pendingByAuthor.set(author, n);
+    for (const d of p.op.op.deps) {
+      const dh = toHex(d);
+      const w = this.#waiting.get(dh);
+      if (w) {
+        w.delete(id);
+        if (w.size === 0) this.#waiting.delete(dh);
+      }
+    }
+    return p.op;
+  }
+
+  /** Drop buffered ops older than PENDING_TTL_MS (e.g. dependents of a rejected fork). */
+  #evictExpired(nowMs: number): void {
+    for (const [id, p] of [...this.#pending]) if (nowMs - p.at > PENDING_TTL_MS) this.#unbuffer(id);
   }
 
   #drainPending(applied: SignedOp[], nowMs: number): void {
@@ -167,7 +226,7 @@ export class Workspace {
         if (!ws) continue;
         this.#waiting.delete(id);
         for (const w of ws) {
-          const p = this.#pending.get(w);
+          const p = this.#pending.get(w)?.op;
           if (p && p.op.deps.every((d) => this.#entries.has(toHex(d)))) ready.set(w, p);
         }
       }
@@ -175,7 +234,7 @@ export class Workspace {
       const ops = [...ready.values()].sort((a, b) => compareKeys(orderKey(a), orderKey(b)));
       frontier = [];
       for (const p of ops) {
-        this.#pending.delete(p.idHex);
+        this.#unbuffer(p.idHex);
         // Invalid or deferred pending ops are dropped (deferred ones are re-sent later).
         try {
           if (this.#tryApply(p, nowMs) === 'applied') {

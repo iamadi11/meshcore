@@ -79,6 +79,9 @@ class ByteQueue {
   }
 }
 
+/** Delay before re-requesting sync after receiving ops with missing dependencies. */
+export const RESYNC_DELAY_MS = 1000;
+
 function unref(t: ReturnType<typeof setTimeout>): void {
   (t as { unref?: () => void }).unref?.();
 }
@@ -365,6 +368,24 @@ export class PeerConnection {
     const rep = this.#host.replica(ws);
     const vv: VersionVector = rep ? rep.versionVector() : [];
     if (this.send({ t: 'sync', ws: fromHex(ws), vv })) this.#sentSync.add(ws);
+  }
+
+  readonly #resyncScheduled = new Set<string>();
+
+  /**
+   * Ask the peer for `ws` again after RESYNC_DELAY_MS: it sent ops whose dependencies we lack
+   * or that we could not buffer. At most one request per workspace is outstanding.
+   */
+  scheduleResync(ws: string): void {
+    if (!this.#sentSync.has(ws) || this.#resyncScheduled.has(ws)) return;
+    this.#resyncScheduled.add(ws);
+    unref(
+      setTimeout(() => {
+        this.#resyncScheduled.delete(ws);
+        const rep = this.#host.replica(ws);
+        if (rep) this.send({ t: 'sync', ws: fromHex(ws), vv: rep.versionVector() });
+      }, RESYNC_DELAY_MS),
+    );
   }
 
   hasSentSync(ws: string): boolean {

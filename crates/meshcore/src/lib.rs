@@ -210,6 +210,10 @@ pub(crate) struct ConnState {
     pub(crate) subs: HashSet<WorkspaceId>,
     /// Workspaces we sent `sync` for on this session.
     pub(crate) sent_sync: HashSet<WorkspaceId>,
+    /// Workspaces whose backlog is being streamed to this peer (one stream per workspace).
+    pub(crate) streaming: HashSet<WorkspaceId>,
+    /// Workspaces with a delayed re-`sync` scheduled (missing deps seen from this peer).
+    pub(crate) resync_scheduled: HashSet<WorkspaceId>,
 }
 
 pub(crate) struct BlobWait {
@@ -316,16 +320,17 @@ impl Node {
             }
             None => (Store::open_in_memory()?, Identity::generate()),
         };
-        let now = now_ms();
         let mut wss = HashMap::new();
         for ws in store.workspaces()? {
             let mut w = Workspace::new(ws);
             for (i, bytes) in store.load_ops(&ws)?.into_iter().enumerate() {
                 let s = SignedOp::decode(&bytes)
                     .map_err(|e| Error::Io(format!("corrupt op row {i} in workspace {ws}: {e}")))?;
-                match w.ingest(s, now) {
+                // The local log was validated when first ingested and is stored in apply order;
+                // the far-future clock policy does not apply to replay (the wall clock may have
+                // moved backwards since), so replay with an unbounded "now".
+                match w.ingest(s, u64::MAX) {
                     Ok(_) => {}
-                    Err(IngestError::Deferred) => {}
                     Err(e) => {
                         return Err(Error::Io(format!(
                             "stored op {i} in workspace {ws} fails validation: {e}"

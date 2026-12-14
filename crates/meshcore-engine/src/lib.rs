@@ -21,8 +21,22 @@ pub use vv::Vv;
 
 /// Maximum number of ops buffered while waiting for missing deps.
 pub const MAX_PENDING: usize = 10_000;
+/// Maximum buffered ops per author (one misbehaving writer cannot fill the buffer).
+pub const MAX_PENDING_PER_AUTHOR: usize = 2_000;
+/// Maximum total encoded bytes of buffered ops.
+pub const MAX_PENDING_BYTES: usize = 64 * 1024 * 1024;
+/// Buffered ops older than this are evicted when the buffer is under pressure. Evicted ops
+/// are not lost: they are offered again by the next sync with any peer that holds them.
+pub const PENDING_TTL_MS: u64 = 10 * 60 * 1000;
 
-/// Why an op was rejected. All variants except `Deferred` are permanent for that op.
+#[derive(Debug)]
+struct PendingOp {
+    op: Arc<SignedOp>,
+    at_ms: u64,
+    bytes: usize,
+}
+
+/// Why an op was rejected. Transient variants (`is_transient`) are not verdicts on the op.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum IngestError {
     #[error("op belongs to another workspace")]
@@ -43,15 +57,28 @@ pub enum IngestError {
     Deferred,
     #[error("pending buffer full")]
     PendingFull,
+    #[error("missing dependencies and author is not a current writer (not buffered)")]
+    NotPendable,
 }
 
 impl IngestError {
     /// Wire error code (protocol §4.4).
     pub fn code(&self) -> &'static str {
         match self {
-            IngestError::PendingFull | IngestError::Deferred => "rate_limited",
+            IngestError::PendingFull | IngestError::Deferred | IngestError::NotPendable => {
+                "rate_limited"
+            }
             _ => "invalid_op",
         }
+    }
+
+    /// True if the op was not judged invalid and may be accepted when offered again later
+    /// (after its dependencies arrive, the clock catches up, or the buffer drains).
+    pub fn is_transient(&self) -> bool {
+        matches!(
+            self,
+            IngestError::PendingFull | IngestError::Deferred | IngestError::NotPendable
+        )
     }
 }
 
@@ -93,7 +120,9 @@ pub struct Workspace {
     vv: Vv,
     heads: BTreeSet<OpId>,
     max_ts: u64,
-    pending: HashMap<OpId, Arc<SignedOp>>,
+    pending: HashMap<OpId, PendingOp>,
+    pending_bytes: usize,
+    pending_by_author: HashMap<PeerId, usize>,
     state: State,
     state_dirty: bool,
 }
@@ -112,6 +141,8 @@ impl Workspace {
             heads: BTreeSet::new(),
             max_ts: 0,
             pending: HashMap::new(),
+            pending_bytes: 0,
+            pending_by_author: HashMap::new(),
             state: State::default(),
             state_dirty: false,
         }
@@ -167,13 +198,7 @@ impl Workspace {
         let op = Arc::new(op);
         match self.try_apply(&op, now_ms)? {
             Some(Ingested::Duplicate) => Ok(Ingested::Duplicate),
-            None => {
-                if self.pending.len() >= MAX_PENDING {
-                    return Err(IngestError::PendingFull);
-                }
-                self.pending.insert(op.id, op);
-                Ok(Ingested::Pending)
-            }
+            None => self.buffer(op, now_ms),
             Some(_) => {
                 let mut applied = vec![op];
                 self.drain_pending(&mut applied, now_ms);
@@ -182,21 +207,82 @@ impl Workspace {
         }
     }
 
+    /// Buffer an op whose dependencies are missing (threat model T-7). Only ops by authors who
+    /// are writers in the current state are buffered, within per-author, count and byte quotas,
+    /// so throwaway identities cannot fill the buffer. Refused ops are not invalid: any later
+    /// sync re-offers them once their dependencies are known.
+    fn buffer(&mut self, op: Arc<SignedOp>, now_ms: u64) -> Result<Ingested, IngestError> {
+        if self.pending.contains_key(&op.id) {
+            return Ok(Ingested::Pending);
+        }
+        let author = op.op.author;
+        if self.role(&author) < Role::Writer {
+            return Err(IngestError::NotPendable);
+        }
+        let bytes = op.encode().len();
+        let over = |w: &Self| {
+            w.pending.len() >= MAX_PENDING
+                || w.pending_bytes + bytes > MAX_PENDING_BYTES
+                || w.pending_by_author.get(&author).copied().unwrap_or(0) >= MAX_PENDING_PER_AUTHOR
+        };
+        if over(self) {
+            self.evict_expired(now_ms);
+            if over(self) {
+                return Err(IngestError::PendingFull);
+            }
+        }
+        self.pending_bytes += bytes;
+        *self.pending_by_author.entry(author).or_default() += 1;
+        self.pending.insert(
+            op.id,
+            PendingOp {
+                op,
+                at_ms: now_ms,
+                bytes,
+            },
+        );
+        Ok(Ingested::Pending)
+    }
+
+    fn unbuffer(&mut self, id: &OpId) -> Option<Arc<SignedOp>> {
+        let p = self.pending.remove(id)?;
+        self.pending_bytes -= p.bytes;
+        if let Some(n) = self.pending_by_author.get_mut(&p.op.op.author) {
+            *n -= 1;
+            if *n == 0 {
+                self.pending_by_author.remove(&p.op.op.author);
+            }
+        }
+        Some(p.op)
+    }
+
+    /// Drop buffered ops older than `PENDING_TTL_MS` (e.g. dependents of a rejected fork,
+    /// whose dependencies can never arrive).
+    fn evict_expired(&mut self, now_ms: u64) {
+        let old: Vec<OpId> = self
+            .pending
+            .iter()
+            .filter(|(_, p)| now_ms.saturating_sub(p.at_ms) > PENDING_TTL_MS)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in old {
+            self.unbuffer(&id);
+        }
+    }
+
     fn drain_pending(&mut self, applied: &mut Vec<Arc<SignedOp>>, now_ms: u64) {
         loop {
             let ready: Vec<OpId> = self
                 .pending
                 .values()
-                .filter(|p| p.op.deps.iter().all(|d| self.entries.contains_key(d)))
-                .map(|p| p.id)
+                .filter(|p| p.op.op.deps.iter().all(|d| self.entries.contains_key(d)))
+                .map(|p| p.op.id)
                 .collect();
             if ready.is_empty() {
                 return;
             }
-            let mut ready_ops: Vec<Arc<SignedOp>> = ready
-                .iter()
-                .filter_map(|id| self.pending.remove(id))
-                .collect();
+            let mut ready_ops: Vec<Arc<SignedOp>> =
+                ready.iter().filter_map(|id| self.unbuffer(id)).collect();
             ready_ops.sort_by_key(|o| order_key(o)); // deterministic attempt order
             for p in ready_ops {
                 // Invalid pending ops are dropped; deferred ones are dropped too (re-sent later).

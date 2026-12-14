@@ -528,8 +528,9 @@ export function decodeMessage(bytes: Uint8Array): Message {
       const msg = f.text('msg');
       const w = f.opt('ws');
       const ws = w === undefined ? null : asBytesN(w, 32, 'error.ws');
-      // Spec §4.4 bounds only `msg` (≤ 256 B); `code` is bounded by the record size.
+      // Spec §4.4: code ≤ 64 B, msg ≤ 256 B.
       if (utf8Length(msg) > LIMITS.MAX_ERROR_MSG_BYTES) throw new ProtoError('Invalid', 'error.msg');
+      if (utf8Length(code) > LIMITS.MAX_NAME_BYTES) throw new ProtoError('Invalid', 'error.code');
       return { t, code, ws, msg };
     }
     case 'ping':

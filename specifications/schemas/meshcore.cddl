@@ -48,10 +48,10 @@ blob-get     = { "t": "blob.get", "ws": workspace-id, "hash": bstr .size 32, * t
 blob-data    = { "t": "blob.data", "ws": workspace-id, "hash": bstr .size 32, "offset": safe-uint,
                  "total": safe-uint, "data": bstr .size (0..262144), * tstr => any }
 blob-missing = { "t": "blob.missing", "ws": workspace-id, "hash": bstr .size 32, * tstr => any }
-error        = { "t": "error", "code": tstr, ? "ws": workspace-id, "msg": tstr .size (0..256), * tstr => any }
+error        = { "t": "error", "code": tstr .size (0..64), ? "ws": workspace-id, "msg": tstr .size (0..256), * tstr => any }
 ping         = { "t": "ping", "n": safe-uint, * tstr => any }
 pong         = { "t": "pong", "n": safe-uint, * tstr => any }
 
 ; ---------- discovery / tickets ----------
 beacon = { "t": "mc.beacon", "v": 1, "peer": peer-id, "port": 1..65535, "tags": [0*64 bstr .size 8] }
-ticket-body = { "ws": workspace-id, "peer": peer-id, "addrs": [0*16 tstr] }
+ticket-body = { "ws": workspace-id, "peer": peer-id, "addrs": [0*16 tstr .size (0..256)] }  ; base64url text ≤ 4096 chars

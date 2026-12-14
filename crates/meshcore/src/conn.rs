@@ -18,6 +18,18 @@ const OUT_QUEUE: usize = 4096;
 const PING_EVERY: Duration = Duration::from_secs(20);
 const IDLE_CLOSE: Duration = Duration::from_secs(60);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// Unauthenticated handshakes in progress per listener (threat model T-11).
+const MAX_HANDSHAKES: usize = 64;
+/// Backlog streams keep at most this many `ops` records queued per session (~2 MiB), so a
+/// large or repeated `sync` cannot exhaust memory or overflow the live-forwarding queue.
+const STREAM_WINDOW: usize = 64;
+/// A remaining backlog at most this many ops is sent atomically with the live subscription.
+const INLINE_TAIL: usize = 1024;
+/// Delay before re-requesting sync after receiving ops with missing dependencies.
+const RESYNC_DELAY: Duration = Duration::from_secs(1);
+/// LAN discovery: minimum interval between dials to the same peer, and global dial budget.
+const LAN_REDIAL: Duration = Duration::from_secs(30);
+const LAN_DIALS_PER_MINUTE: usize = 16;
 
 /// Target size of one `ops` record. Small records let sync make progress on links that drop
 /// connections frequently (a record is only usable once fully received).
@@ -49,6 +61,7 @@ fn send(c: &ConnState, m: Message) -> bool {
 
 pub(crate) async fn accept_loop(node: Node, l: tokio::net::TcpListener, websocket: bool) {
     let mut sd = node.inner.shutdown.subscribe();
+    let handshakes = Arc::new(tokio::sync::Semaphore::new(MAX_HANDSHAKES));
     loop {
         tokio::select! {
             _ = sd.changed() => return,
@@ -57,9 +70,14 @@ pub(crate) async fn accept_loop(node: Node, l: tokio::net::TcpListener, websocke
                 if node.st().conns.len() >= MAX_CONNECTIONS {
                     continue; // drop: connection cap (threat model T-7/T-11)
                 }
+                let Ok(permit) = handshakes.clone().try_acquire_owned() else {
+                    continue; // drop: too many unauthenticated handshakes in progress
+                };
                 let n = node.clone();
                 tokio::spawn(async move {
-                    match meshcore_net::accept(stream, websocket, &n.inner.identity, AGENT).await {
+                    let r = meshcore_net::accept(stream, websocket, &n.inner.identity, AGENT).await;
+                    drop(permit);
+                    match r {
                         Ok(c) => spawn_conn(n, c),
                         Err(e) => tracing::debug!("inbound handshake failed: {e}"),
                     }
@@ -197,6 +215,9 @@ pub(crate) fn start_lan(node: Node, lan_port: u16, tcp_port: u16) -> Result<(), 
     });
     tokio::spawn(async move {
         let mut sd = node.inner.shutdown.subscribe();
+        // Beacons are unauthenticated and replayable: dedupe dials per peer and cap the rate.
+        let mut last_dial: HashMap<PeerId, Instant> = HashMap::new();
+        let mut recent: std::collections::VecDeque<Instant> = std::collections::VecDeque::new();
         loop {
             let r = tokio::select! { _ = sd.changed() => return, r = meshcore_net::lan::recv(&sock) => r };
             let Ok((b, from)) = r else { continue };
@@ -215,7 +236,18 @@ pub(crate) fn start_lan(node: Node, lan_port: u16, tcp_port: u16) -> Result<(), 
                         .any(|(w, p)| *p == b.peer && b.tags.contains(&w.lan_tag()));
                 !connected && shares
             };
-            if should_dial {
+            let now = Instant::now();
+            while recent
+                .front()
+                .is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60))
+            {
+                recent.pop_front();
+            }
+            last_dial.retain(|_, t| now.duration_since(*t) < LAN_REDIAL);
+            let allowed = !last_dial.contains_key(&b.peer) && recent.len() < LAN_DIALS_PER_MINUTE;
+            if should_dial && allowed {
+                last_dial.insert(b.peer, now);
+                recent.push_back(now);
                 let addr = format!("tcp://{}:{}", from.ip(), b.port);
                 let n = node.clone();
                 tokio::spawn(async move {
@@ -262,6 +294,8 @@ async fn run_conn(node: Node, c: Conn) {
                 tx,
                 subs: HashSet::new(),
                 sent_sync: HashSet::new(),
+                streaming: HashSet::new(),
+                resync_scheduled: HashSet::new(),
             },
         );
         on_connected(&mut st, id);
@@ -434,6 +468,96 @@ pub(crate) fn persist_and_forward(
     Ok(())
 }
 
+/// Stream the ops `their_vv` lacks, with backpressure, then subscribe the peer to live ops.
+/// The final (small) remainder is sent under the state lock together with the subscription,
+/// so no op applied meanwhile is missed or delivered ahead of its dependencies.
+async fn stream_backlog(
+    node: Node,
+    id: u64,
+    ws: WorkspaceId,
+    their_vv: Vec<(PeerId, u64)>,
+    tx: mpsc::Sender<Message>,
+) {
+    let mut vv: HashMap<PeerId, u64> = their_vv.into_iter().collect();
+    loop {
+        let ops = {
+            let mut st = node.st();
+            let (Some(w), Some(c)) = (st.wss.get(&ws), st.conns.get(&id)) else {
+                return;
+            };
+            if w.role(&c.remote) < Role::Reader {
+                let c = st.conns.get_mut(&id).expect("checked above");
+                c.streaming.remove(&ws);
+                let _ = send(c, Message::error("not_member", Some(ws), "access revoked"));
+                return;
+            }
+            let cur: Vec<(PeerId, u64)> = vv.iter().map(|(k, v)| (*k, *v)).collect();
+            let ops = w.ops_missing_from(&cur);
+            if ops.len() <= INLINE_TAIL {
+                let encoded: Vec<Vec<u8>> = ops.iter().map(|o| o.encode()).collect();
+                let my_vv = w.version_vector();
+                let c = st.conns.get_mut(&id).expect("checked above");
+                c.streaming.remove(&ws);
+                let mut ok = batches(&encoded)
+                    .into_iter()
+                    .all(|chunk| send(c, Message::Ops { ws, ops: chunk }));
+                c.subs.insert(ws);
+                ok = ok && send(c, Message::Synced { ws });
+                if ok && !c.sent_sync.contains(&ws) {
+                    c.sent_sync.insert(ws);
+                    ok = send(c, Message::Sync { ws, vv: my_vv });
+                }
+                if !ok {
+                    st.conns.remove(&id); // queue overflow: close the session
+                }
+                return;
+            }
+            for o in &ops {
+                let e = vv.entry(o.op.author).or_default();
+                *e = (*e).max(o.op.seq);
+            }
+            ops
+        };
+        let encoded: Vec<Vec<u8>> = ops.iter().map(|o| o.encode()).collect();
+        for chunk in batches(&encoded) {
+            while tx.max_capacity() - tx.capacity() > STREAM_WINDOW {
+                if tx.is_closed() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            if tx.send(Message::Ops { ws, ops: chunk }).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Ask `id` for `ws` again shortly (it sent ops whose dependencies we lack, or that we could
+/// not buffer). At most one request per session and workspace is outstanding.
+fn schedule_resync(node: &Node, st: &mut St, id: u64, ws: WorkspaceId) {
+    let Some(c) = st.conns.get_mut(&id) else {
+        return;
+    };
+    if !c.sent_sync.contains(&ws) || !c.resync_scheduled.insert(ws) {
+        return;
+    }
+    let node = node.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(RESYNC_DELAY).await;
+        let mut st = node.st();
+        let vv = st
+            .wss
+            .get(&ws)
+            .map(Workspace::version_vector)
+            .unwrap_or_default();
+        if let Some(c) = st.conns.get_mut(&id) {
+            c.resync_scheduled.remove(&ws);
+            let _ = send(c, Message::Sync { ws, vv });
+        }
+    });
+}
+
 /// Handle one inbound message. Returns false if the session must be closed.
 fn handle(node: &Node, id: u64, m: Message) -> bool {
     let mut st = node.st();
@@ -454,25 +578,15 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
                         ),
                     );
                 }
-                let missing: Vec<Vec<u8>> =
-                    w.ops_missing_from(&vv).iter().map(|o| o.encode()).collect();
-                let my_vv = w.version_vector();
                 let Some(c) = st.conns.get_mut(&id) else {
                     return false;
                 };
-                for chunk in batches(&missing) {
-                    if !send(c, Message::Ops { ws, ops: chunk }) {
-                        return false;
-                    }
+                if !c.streaming.insert(ws) {
+                    return true; // a backlog stream for this workspace is already running
                 }
-                c.subs.insert(ws);
-                if !send(c, Message::Synced { ws }) {
-                    return false;
-                }
-                if !c.sent_sync.contains(&ws) {
-                    c.sent_sync.insert(ws);
-                    return send(c, Message::Sync { ws, vv: my_vv });
-                }
+                let tx = c.tx.clone();
+                drop(st);
+                tokio::spawn(stream_backlog(node.clone(), id, ws, vv, tx));
                 true
             } else if st.wanted.get(&ws) == Some(&remote) {
                 let c = st.conns.get_mut(&id).expect("checked above");
@@ -506,6 +620,7 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
             let now = now_ms();
             let mut applied = vec![];
             let mut rejected: Option<String> = None;
+            let mut incomplete = false; // ops we could not apply yet: ask this peer again later
             {
                 let w = st.wss.get_mut(&ws).expect("inserted above");
                 for b in ops {
@@ -513,11 +628,16 @@ fn handle(node: &Node, id: u64, m: Message) -> bool {
                         Err(e) => rejected = Some(e.to_string()),
                         Ok(s) => match w.ingest(s, now) {
                             Ok(Ingested::Applied(v)) => applied.extend(v),
-                            Ok(_) => {}
+                            Ok(Ingested::Duplicate) => {}
+                            Ok(Ingested::Pending) => incomplete = true,
+                            Err(e) if e.is_transient() => incomplete = true,
                             Err(e) => rejected = Some(e.to_string()),
                         },
                     }
                 }
+            }
+            if incomplete {
+                schedule_resync(node, &mut st, id, ws);
             }
             if let Err(e) = persist_and_forward(node, &mut st, &ws, &applied, Some(id)) {
                 tracing::error!("persisting received ops failed: {e}");
