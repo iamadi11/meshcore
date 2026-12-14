@@ -30,7 +30,7 @@ fn tmpdir(name: &str) -> PathBuf {
 
 fn cfg(dir: &std::path::Path, listen: &str) -> Config {
     Config {
-        data_dir: Some(dir.clone()),
+        data_dir: Some(dir.to_path_buf()),
         listen_tcp: Some(listen.into()),
         ..Config::default()
     }
