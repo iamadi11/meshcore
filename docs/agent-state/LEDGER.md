@@ -9,8 +9,8 @@
 | T-6.2 C ABI | feature/c-abi | ece9f56 | orchestrator | 3 Rust + C test, ASan | — | independent: approved | pending → dev |
 | T-6.3 interop | feature/c-abi | 455df21 | orchestrator | interop 1/1 (×3) | — | independent: "real, not vacuous" | pending → dev |
 | Review fixes round 1 | feature/c-abi | 626c9d2 | orchestrator | 53 Rust, 47 TS | — | re-review: 7/7 fixed | pending → dev |
-| Platforms (wasm32, aarch64 qemu) | feature/c-abi | 7e34327 | orchestrator | aarch64 43 tests | job defined | final review: ok | pending → dev |
+| Platforms (wasm32, aarch64 qemu) | feature/c-abi | 7e34327 | orchestrator | aarch64 44 tests (qemu) | job defined | final review: ok | pending → dev |
 | T-6.4 Kotlin/JVM binding | feature/c-abi | eba2a0f | orchestrator | Kotlin 3/3 | job defined | final review: ok | pending → dev |
 | Review fixes round 2 | feature/c-abi | 326e1c5 | orchestrator | 54 Rust, 47 TS, interop | — | final: APPROVE | pending → dev |
-| Phase 8 docs/tooling + Low fixes | feature/c-abi | 2d0d0b7, 68bfaa2, 43c9ea4, a7e2d2f | orchestrator | make verify, security, docs | — | delta review requested | pending → dev |
+| Phase 8 docs/tooling + Low fixes | feature/c-abi | 2d0d0b7, 68bfaa2, 43c9ea4 (+a7e2d2f, 8c68670 trivial) | orchestrator | make verify, security, docs | — | delta review: APPROVE (326e1c5..43c9ea4) | pending → dev |
 | T-7.1 demo web app | feature/demo-web | — | general-purpose (frontend) | — | — | — | — |

@@ -8,7 +8,7 @@ rustc 1.97.0, Node 22.23.5, OpenJDK 21, Gradle 8.14.3, Chromium (Playwright 1.63
 | Component | Platform | Status | Evidence |
 |---|---|---|---|
 | Rust core + CLI (all crates) | Linux x86_64 | **tested** | `cargo test --workspace` (54 tests incl. chaos, multi-process, LAN multicast) |
-| proto, engine, store, net | Linux aarch64 | **tested under emulation** | `cargo test --target aarch64-unknown-linux-gnu` via qemu-user (43 tests incl. vector conformance) |
+| proto, engine, store, net | Linux aarch64 | **tested under emulation** | `cargo test --target aarch64-unknown-linux-gnu` via qemu-user (44 tests incl. vector conformance) |
 | proto + engine | wasm32-unknown-unknown | **builds** (check only) | `cargo check --target wasm32-unknown-unknown -p meshcore-proto -p meshcore-engine` |
 | proto + engine | Android aarch64 | **unverified** | needs the Android NDK (not reachable here); CI job defined, not executed |
 | Rust core | macOS, Windows | **unverified** | CI matrix defined, not executed |

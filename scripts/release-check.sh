@@ -21,7 +21,9 @@ echo "Repository"
 [ -z "$(git status --porcelain)" ] && ok "working tree clean" || bad "working tree has uncommitted changes"
 grep -q "^## \[$version\]" CHANGELOG.md 2>/dev/null && ok "CHANGELOG has a [$version] section" \
   || bad "CHANGELOG.md has no '## [$version]' section (only Unreleased?)"
-if grep -A100 '^## Active' docs/agent-state/BLOCKERS.md | grep -q '^### '; then
+if [ ! -f docs/agent-state/BLOCKERS.md ]; then
+  bad "docs/agent-state/BLOCKERS.md missing (cannot assess blockers)"
+elif grep -A100 '^## Active' docs/agent-state/BLOCKERS.md | grep -q '^### '; then
   bad "active blockers in docs/agent-state/BLOCKERS.md"
 else ok "no active blockers"; fi
 if git remote get-url origin >/dev/null 2>&1; then ok "git remote configured"; else bad "no git remote: CI has never run (B-1)"; fi
