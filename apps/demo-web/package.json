@@ -1,0 +1,30 @@
+{
+  "name": "@meshcore/demo-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jira/Confluence-style offline-first collaborative demo built only on the public MeshCore TypeScript SDK",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev",
+    "serve": "node serve.mjs",
+    "e2e": "node e2e/e2e.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
